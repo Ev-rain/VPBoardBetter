@@ -88,6 +88,7 @@
     );
 
     var unitRaw = String((cfg.options && cfg.options.submission_timestamp_unit) || cfg.submission_timestamp_unit || 'millisecond').toLowerCase();
+    var unitDeclared = !!((cfg.options && cfg.options.submission_timestamp_unit) || cfg.submission_timestamp_unit);
     var unit = /^(s|sec|secs|second|seconds|秒)$/.test(unitRaw) ? 1000 : 1;
 
     var medalSrc = (cfg.medal && (cfg.medal.official || cfg.medal)) || cfg.medals || null;
@@ -107,6 +108,8 @@
       penaltyMin: Math.round(penaltySec / 60) || 20,
       frozenMs: frozenSec * 1000,
       unit: unit,
+      unitDeclared: unitDeclared,
+      durationMsForUnit: durationMs,
       medals: medals,
       logo: normText(cfg.logo && (cfg.logo.url || cfg.logo.preset)) || '',
       officialLabel: normText(groups.official) || '正式队伍',
@@ -212,6 +215,17 @@
     problems.forEach(function (p, i) { byLabel.set(p.label, i); byId.set(p.id, i); });
 
     var unit = contest.unit || 1;
+    if (!contest.unitDeclared && contest.durationMs > 0) {
+      var maxRaw = 0;
+      for (var q = 0; q < rawRuns.length; q++) {
+        var qr = rawRuns[q];
+        if (!qr || typeof qr !== 'object') continue;
+        var qv = num(qr.timestamp != null ? qr.timestamp : (qr.time != null ? qr.time : qr.submit_time), 0);
+        if (qv > maxRaw) maxRaw = qv;
+      }
+      // 没写单位时按量级猜：秒级最大时间戳 ×1000 后仍不超过赛时，就是秒
+      if (maxRaw > 0 && maxRaw * 1000 <= contest.durationMs * 1.05) unit = 1000;
+    }
     var startMs = contest.startMs || 0;
     var out = [];
     for (var i = 0; i < rawRuns.length; i++) {

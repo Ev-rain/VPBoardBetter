@@ -153,5 +153,23 @@ ok(st2.rows[0].team.name === 'Alpha' && st2.rows[0].solved === 1, '新格式排�
 ok(st2.rows[0].penalty === 10 + 20, '新格式罚时 = 10 + 20', st2.rows[0].penalty);
 ok(st2.rows[0].medal === 'gold', '奖牌线生效');
 
+console.log('— 未声明单位的时间戳（icpc/48th/xian 那种秒级数据）—');
+const secConfig = {
+  contest_name: 'Sec Contest', start_time: 1697936400, end_time: 1697954400,
+  penalty: 1200, frozen_time: 3600,
+  problems: ['A', 'B']
+};
+const secRuns = [
+  { team_id: 't1', problem_id: 0, timestamp: 300, status: 'ACCEPTED' },
+  { team_id: 't2', problem_id: 1, timestamp: 18000, status: 'ACCEPTED' }
+];
+const ds3 = VP.buildDataset({ config: secConfig, teams: { t1: { name: 'S1' }, t2: { name: 'S2' } }, runs: secRuns });
+ok(Math.round(ds3.runs[0].realTs / 1000) === 300, '秒级时间戳按秒解析（300 → 300s）', ds3.runs[0].realTs);
+ok(Math.round(ds3.runs[1].realTs / 1000) === 18000, '秒级时间戳按秒解析（18000 → 5h）', ds3.runs[1].realTs);
+const stAt0 = VP.computeStandings(VP.buildView(ds3, 'full'), 0, false);
+ok(stAt0.rows.reduce((a, r) => a + r.solved, 0) === 0, '开场 0 秒没有任何过题');
+const stAt5 = VP.computeStandings(VP.buildView(ds3, 'full'), 300000, false);
+ok(stAt5.rows.reduce((a, r) => a + r.solved, 0) === 1, '5 分钟时只有 1 题通过');
+
 console.log(failures === 0 ? '\n全部通过 ✓' : '\n失败 ' + failures + ' 项 ✗');
 process.exit(failures === 0 ? 0 : 1);
