@@ -35,6 +35,7 @@ static class Host
     const uint SWP_NOSIZE = 0x0001;
     const uint SWP_NOMOVE = 0x0002;
     const uint SWP_NOZORDER = 0x0004;
+    const uint SWP_SHOWWINDOW = 0x0040;
     const uint SWP_NOACTIVATE = 0x0010;
     const uint SWP_FRAMECHANGED = 0x0020;
 
@@ -75,7 +76,17 @@ static class Host
 
         bool fresh;
         _single = new System.Threading.Mutex(true, "Local\\VPBoardBetter.SingleInstance", out fresh);
-        if (!fresh && ActivateExisting()) { Log("已有窗口，切到前台后退出"); return; }
+        if (!fresh)
+        {
+            // 前一个实例可能还在启动（窗口还没创建），等最多 3 秒再决定
+            for (int i = 0; i < 10; i++)
+            {
+                if (ActivateExisting()) { Log("已有窗口，切到前台后退出"); return; }
+                System.Threading.Thread.Sleep(300);
+            }
+            Log("已有实例，但 3 秒内没有找到它的窗口，退出");
+            return;
+        }
 
         Application.ThreadException += delegate(object s2, System.Threading.ThreadExceptionEventArgs e2) { Log("thread exception: " + e2.Exception); };
         AppDomain.CurrentDomain.UnhandledException += delegate(object s2, UnhandledExceptionEventArgs e2) { Log("unhandled: " + e2.ExceptionObject); };
@@ -95,10 +106,10 @@ static class Host
 
     static bool ActivateExisting()
     {
-        IntPtr found = IntPtr.Zero;
+        IntPtr visible = IntPtr.Zero;
+        IntPtr any = IntPtr.Zero;
         EnumWindows(delegate(IntPtr h, IntPtr p2)
         {
-            if (!IsWindowVisible(h)) return true;
             uint pid;
             GetWindowThreadProcessId(h, out pid);
             try
@@ -108,13 +119,22 @@ static class Host
             }
             catch { return true; }
             if (GetWindow(h, GW_OWNER) != IntPtr.Zero) return true;
-            found = h;
-            return false;
+            if (any == IntPtr.Zero) any = h;
+            if (IsWindowVisible(h)) { visible = h; return false; }
+            return true;
         }, IntPtr.Zero);
 
+        IntPtr found = visible != IntPtr.Zero ? visible : any;
         if (found == IntPtr.Zero) return false;
-        ShowWindow(found, 9);
-        SetForegroundWindow(found);
+
+        bool iconic = IsIconic(found);
+        ShowWindow(found, iconic ? 9 : 5);            // 最小化才还原，其它情况只显示，别把最大化/尺寸改掉
+        SetWindowPos(found, IntPtr.Zero, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW); // IntPtr.Zero = HWND_TOP
+        BringWindowToTop(found);
+        bool ok = SetForegroundWindow(found);
+        if (!ok) { FlashWindow(found, true); ok = true; }
+        Log("激活已有窗口 hwnd=0x" + found.ToInt64().ToString("X") + " iconic=" + iconic + " foreground=" + ok);
         return true;
     }
 
@@ -986,6 +1006,12 @@ static class Host
     static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")]
     static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")]
+    static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")]
+    static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")]
+    static extern bool FlashWindow(IntPtr h, bool invert);
     delegate bool EnumProc(IntPtr h, IntPtr p);
     const uint GW_OWNER = 4;
 }
