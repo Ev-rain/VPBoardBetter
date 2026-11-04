@@ -171,5 +171,46 @@ ok(stAt0.rows.reduce((a, r) => a + r.solved, 0) === 0, '开场 0 秒没有任何
 const stAt5 = VP.computeStandings(VP.buildView(ds3, 'full'), 300000, false);
 ok(stAt5.rows.reduce((a, r) => a + r.solved, 0) === 1, '5 分钟时只有 1 题通过');
 
+console.log('— 视图复用与事件查询 —');
+{
+  const dsShare = VP.buildDataset({ config, teams, runs });
+  const viewShare = VP.buildView(dsShare, 'full');
+  ok(viewShare.runs === dsShare.runs, '无手动提交时 view.runs 复用 dataset.runs');
+  ok(dsShare.runs.every(r => typeof r.t === 'number'), '每条 run 都有虚拟时间 t');
+  const viewShare3 = VP.buildView(dsShare, '3h');
+  ok(viewShare3.runs === dsShare.runs, '切模式仍复用同一数组');
+  ok(Math.abs(viewShare3.runs[0].t - viewShare3.timeMap.toVirtual(dsShare.runs[0].realTs)) < 1e-6,
+    '切模式后 t 按新模式重算');
+
+  const dsManual = VP.buildDataset({ config, teams, runs: runs.slice(0, 10) });
+  dsManual.myTeam = dsManual.teams[0];
+  dsManual.myRuns = [{ p: 0, t: 12345, realTs: 12345, st: 'AC', raw: 'AC', note: 'manual' }];
+  const viewManual = VP.buildView(dsManual, 'full');
+  ok(viewManual.runs !== dsManual.runs, '有手动提交时视图数组独立');
+  ok(viewManual.runs.some(r => r.manual), '视图包含手动提交');
+  ok(dsManual.runs.length === 10, '手动提交不写回 dataset.runs');
+}
+
+{
+  const view2 = VP.buildView(ds2, 'full');
+  ok(!VP.hasRunsBetween(view2, 0, 299999), '300s 前没有提交');
+  ok(VP.hasRunsBetween(view2, 0, 300000), '300s 处有提交');
+  ok(!VP.hasRunsBetween(view2, 300000, 599999), '300–600s 之间没有提交');
+  ok(VP.hasRunsBetween(view2, 300000, 600000), '600s 处有提交');
+  ok(VP.hasRunsBetween(view2, 600000, 300000), '时间回退时不能复用旧榜单');
+}
+
+{
+  const stEnd = VP.computeStandings(viewFull, viewFull.virtualDuration, false);
+  ok(stEnd.firstMap instanceof Map, '榜单返回每题最早 AC 的 firstMap');
+  let expected = new Map();
+  stEnd.rows.forEach(row => row.cells.forEach((cell, p) => {
+    if (cell.state === 'AC' && (!expected.has(p) || cell.t < expected.get(p))) expected.set(p, cell.t);
+  }));
+  const same = stEnd.firstMap.size === expected.size &&
+    Array.from(expected).every(([p, t]) => stEnd.firstMap.get(p) === t);
+  ok(same, 'firstMap 与逐格扫描结果一致', [stEnd.firstMap.size, expected.size]);
+}
+
 console.log(failures === 0 ? '\n全部通过 ✓' : '\n失败 ' + failures + ' 项 ✗');
 process.exit(failures === 0 ? 0 : 1);

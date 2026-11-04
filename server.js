@@ -136,7 +136,31 @@ async function fetchJsonShort(url, timeoutMs) {
   }
 }
 
-async function buildBoardIndex() {
+function readBoardDisk() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(BOARD_CACHE_FILE, 'utf8'));
+    if (raw && Array.isArray(raw.list) && raw.list.length) {
+      return { ts: Number(raw.ts) || 0, list: raw.list };
+    }
+  } catch (e) { /* 没有缓存或缓存损坏 */ }
+  return null;
+}
+
+/* contest_name 可能是字符串，也可能是 {texts:{'zh-CN':...,en:...}}。 */
+function boardDisplayName(cfg) {
+  const raw = cfg.contest_name || cfg.name || '';
+  if (!raw) return '';
+  if (typeof raw === 'string') return raw.trim();
+  const texts = raw.texts || raw;
+  if (!texts || typeof texts !== 'object') return '';
+  return String(texts['zh-CN'] || texts['zh'] || texts['en'] || texts['en-US'] || '').trim();
+}
+
+function usableBoardName(n) {
+  return !!n && n !== '[object Object]';
+}
+
+async function buildBoardIndex(prevList) {
   const tree = await fetchJsonShort('https://api.github.com/repos/xcpcio/board-data/git/trees/main?recursive=1', 30000);
   const paths = [];
   (tree.tree || []).forEach((x) => {
@@ -144,15 +168,24 @@ async function buildBoardIndex() {
     if (m) paths.push(m[1]);
   });
   if (!paths.length) throw new Error('仓库里没有找到 config.json');
-  const list = paths.map((p) => ({ p: p, n: '', t: '' }));
+
+  // 增量：已经在缓存里的场次直接复用名称/日期，只补新增或上次没抓到的场次。
+  const prev = new Map();
+  (prevList || []).forEach((x) => { if (x && x.p) prev.set(x.p, x); });
+  const list = paths.map((p) => {
+    const old = prev.get(p);
+    if (old && usableBoardName(old.n) && old.t) return { p: p, n: old.n, t: old.t };
+    return { p: p, n: '', t: '' };
+  });
+  const pending = list.filter((x) => !usableBoardName(x.n) || !x.t);
   let cursor = 0;
   const worker = async () => {
-    while (cursor < list.length) {
-      const item = list[cursor++];
+    while (cursor < pending.length) {
+      const item = pending[cursor++];
       for (const host of ['https://board.xcpcio.com/data/', 'https://xcpcio.github.io/board-data/data/']) {
         try {
           const cfg = await fetchJsonShort(host + item.p + '/config.json', 12000);
-          item.n = String(cfg.contest_name || cfg.name || '').trim();
+          item.n = boardDisplayName(cfg);
           const st = Number(cfg.start_time || cfg.startTime || 0);
           if (st > 1e9) item.t = new Date(st < 1e12 ? st * 1000 : st).toISOString().slice(0, 10);
           break;
@@ -165,22 +198,36 @@ async function buildBoardIndex() {
   return list;
 }
 
+let boardBuilding = null;
+
 async function boardIndex(force) {
+  if (!boardCache.list.length) {
+    const disk = readBoardDisk();
+    if (disk) boardCache = disk;
+  }
   const now = Date.now();
   if (!force && boardCache.list.length && now - boardCache.ts < BOARD_TTL_MS) return boardCache;
-  try {
-    const list = await buildBoardIndex();
-    boardCache = { ts: now, list: list };
-    try { fs.writeFileSync(BOARD_CACHE_FILE, JSON.stringify(boardCache)); } catch (e) { /* 缓存写不了就算了 */ }
-    return boardCache;
-  } catch (e) {
-    if (boardCache.list.length) return boardCache;
+
+  // 单飞：同一时刻只跑一次构建（含 force），避免并发请求重复抓 GitHub/几百场 config。
+  if (boardBuilding) return boardBuilding;
+  boardBuilding = (async () => {
     try {
-      const raw = JSON.parse(fs.readFileSync(BOARD_CACHE_FILE, 'utf8'));
-      if (raw && raw.list && raw.list.length) { boardCache = raw; return raw; }
-    } catch (e2) { /* ignore */ }
-    throw e;
-  }
+      const list = await buildBoardIndex(boardCache.list);
+      boardCache = { ts: Date.now(), list: list };
+      try { fs.writeFileSync(BOARD_CACHE_FILE, JSON.stringify(boardCache)); } catch (e) { /* 缓存写不了就算了 */ }
+      return boardCache;
+    } catch (e) {
+      if (boardCache.list.length) return boardCache;
+      const disk = readBoardDisk();
+      if (disk) { boardCache = disk; return disk; }
+      throw e;
+    }
+  })();
+  boardBuilding.then(
+    () => { boardBuilding = null; },
+    () => { boardBuilding = null; }
+  );
+  return boardBuilding;
 }
 
 /* ---------------- HTTP 服务器 ---------------- */

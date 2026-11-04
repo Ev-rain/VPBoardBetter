@@ -32,19 +32,17 @@
   }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
-  var toastTimer = [];
   function toast(msg, type) {
     var box = $('#toasts');
     var t = el('div', 'toast ' + (type || ''));
     t.textContent = msg;
     box.appendChild(t);
-    var timer = setTimeout(function () {
+    setTimeout(function () {
       t.style.transition = 'opacity .25s, transform .25s';
       t.style.opacity = '0';
       t.style.transform = 'translateY(6px)';
       setTimeout(function () { t.remove(); }, 260);
     }, type === 'err' ? 6000 : 3200);
-    toastTimer.push(timer);
     while (box.children.length > 4) box.firstChild.remove();
   }
 
@@ -56,6 +54,11 @@
     dataset: null,
     view: null,
     standings: null,
+    standingsElapsed: -1,
+    standingsView: null,
+    standingsFrozen: null,
+    standingsOnlyOfficial: null,
+    renderKey: '',
     source: '',
     key: '',
     mode: 'full',
@@ -71,6 +74,8 @@
     myRuns: [],
     qoj: { available: false, loggedIn: false, user: '', byContest: {}, languages: [], pageUrl: '', lastProblemList: [] },
     rowCache: new Map(),
+    emptyTr: null,
+    perf: null,
     lastRender: 0,
     lastFrame: 0,
     dragging: false
@@ -90,19 +95,30 @@
   }
 
   var saveTimer = null;
+  function writePrefs(extra) {
+    try {
+      var p = {
+        mode: state.mode,
+        officialOnly: state.officialOnly, showMedals: state.showMedals,
+        contestPath: state.contestInput || '', elapsed: state.elapsed, key: state.key
+      };
+      if (extra) Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
+      localStorage.setItem(PREF_KEY, JSON.stringify(p));
+    } catch (e) { /* ignore */ }
+  }
+
   function savePrefs(extra) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      try {
-        var p = {
-          mode: state.mode,
-          officialOnly: state.officialOnly, showMedals: state.showMedals,
-          contestPath: state.contestInput || '', elapsed: state.elapsed, key: state.key
-        };
-        if (extra) Object.keys(extra).forEach(function (k) { p[k] = extra[k]; });
-        localStorage.setItem(PREF_KEY, JSON.stringify(p));
-      } catch (e) { /* ignore */ }
+      saveTimer = null;
+      writePrefs(extra);
     }, 350);
+  }
+
+  /* 立即落盘：暂停/结束/页面隐藏时用，避免 debounce 定时器被反复重置而丢进度 */
+  function flushPrefs() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    writePrefs();
   }
 
   function loadMy(key) {
@@ -131,6 +147,7 @@
     state.frozen = false;
     state.elapsed = state.view ? state.view.virtualDuration : 0;
     updatePlayButton();
+    flushPrefs();
     ensureEditorial();
   }
 
@@ -146,6 +163,7 @@
 
   function setPlaying(v) {
     if (!state.view) return;
+    if (!v && state.playing) flushPrefs();
     if (v && state.finished) restart();
     state.playing = !!v;
     state.lastFrame = 0;
@@ -214,6 +232,7 @@
 
   function seekFrac(f) { seekTo(f * state.view.virtualDuration); }
 
+  var lastAutoSave = 0;
   function tick(ts) {
     requestAnimationFrame(tick);
     if (!state.view) return;
@@ -229,9 +248,13 @@
         updateClock();
         if (ts - state.lastRender > 90) renderBoard(false);
       }
-      savePrefs();
+      if (!lastAutoSave || ts - lastAutoSave >= 5000) {
+        lastAutoSave = ts;
+        savePrefs();
+      }
     } else {
       state.lastFrame = 0;
+      lastAutoSave = 0;
     }
   }
 
@@ -270,6 +293,7 @@
     updateHeader();
     buildTableHeader();
     state.rowCache.clear();
+    state.emptyTr = null;
     els.tbody.innerHTML = '';
     updatePlayButton();
     updateClock();
@@ -587,44 +611,44 @@ function updateStatus() {
 
   function renderBoard(force) {
     if (!state.view) return;
-    /* 同一秒内榜单不会变化（新提交按秒出现、格子显示分钟、罚时按分钟取整），
-       重复调用直接跳过；播放时从每 90ms 重算降到每秒 1 次。 */
-    var key = [
-      Math.floor(state.elapsed / 1000),
-      state.frozen ? 1 : 0,
-      state.finished ? 1 : 0,
-      state.search.trim().toLowerCase(),
-      state.officialOnly ? 1 : 0,
-      state.showMedals ? 1 : 0,
-      state.selected || ''
-    ].join('|');
-    if (!force && key === state.standingsKey) { state.lastRender = performance.now(); return; }
-    state.standingsKey = key;
-    var t0 = performance.now();
-    state.lastRender = t0;
-
-    var stand = VP.computeStandings(state.view, state.elapsed, state.frozen, { onlyOfficial: state.officialOnly });
-    state.standings = stand;
-
     var q = state.search.trim().toLowerCase();
-    var rows = q ? stand.rows.filter(function (r) { return matchTeam(r.team, q); }) : stand.rows;
+    var view = state.view;
 
-    var firstMap = new Map();
-    for (var i = 0; i < stand.rows.length; i++) {
-      var cells = stand.rows[i].cells;
-      for (var p = 0; p < cells.length; p++) {
-        var c = cells[p];
-        if (c.state === 'AC') {
-          var cur = firstMap.get(p);
-          if (cur == null || c.t < cur) firstMap.set(p, c.t);
-        }
-      }
+    /* 只有出现新提交（或封榜/过滤方式变化）才重算榜单；
+       两次计算之间没有事件时，直接复用上一份 standings。 */
+    var reuse = !!(state.standings &&
+      state.standingsView === view &&
+      state.standingsFrozen === state.frozen &&
+      state.standingsOnlyOfficial === state.officialOnly &&
+      state.standingsElapsed <= state.elapsed &&
+      !VP.hasRunsBetween(view, state.standingsElapsed, state.elapsed));
+
+    var renderKey = (reuse ? 'S' : 'N') + '|' + (state.frozen ? 1 : 0) + '|' +
+      (state.finished ? 1 : 0) + '|' + (state.officialOnly ? 1 : 0) + '|' +
+      (state.showMedals ? 1 : 0) + '|' + (state.selected || '') + '|' + q;
+    if (!force && renderKey === state.renderKey) { state.lastRender = performance.now(); return; }
+    state.renderKey = renderKey;
+    state.lastRender = performance.now();
+    var t0 = state.lastRender;
+
+    var stand = state.standings;
+    if (!reuse) {
+      stand = VP.computeStandings(view, state.elapsed, state.frozen, { onlyOfficial: state.officialOnly });
+      state.standings = stand;
+      state.standingsElapsed = state.elapsed;
+      state.standingsView = view;
+      state.standingsFrozen = state.frozen;
+      state.standingsOnlyOfficial = state.officialOnly;
     }
 
+    var rows = stand.rows;
+    var firstMap = stand.firstMap;
+
     var tbody = els.tbody;
-    var P = state.view.problems.length;
+    var P = view.problems.length;
     var kept = new Set();
     var prev = null;
+    var visible = 0;
 
     for (var r = 0; r < rows.length; r++) {
       var row = rows[r];
@@ -634,6 +658,9 @@ function updateStatus() {
         state.rowCache.set(row.team.id, rec);
       }
       kept.add(row.team.id);
+      var show = !q || matchTeam(row.team, q);
+      rec.tr.hidden = !show;
+      if (show) visible++;
       var sig = rowSignature(row, P);
       if (force || rec.sig !== sig) {
         updateRow(rec, row, firstMap);
@@ -651,7 +678,7 @@ function updateStatus() {
       }
     });
 
-    if (!rows.length) {
+    if (!visible) {
       if (!state.emptyTr) {
         var empty = el('tr');
         var td = el('td');
@@ -664,13 +691,11 @@ function updateStatus() {
         state.emptyTr = empty;
       }
       tbody.appendChild(state.emptyTr);
-      state.rowCache.forEach(function (rec) { rec.tr.remove(); });
-      state.rowCache.clear();
     } else if (state.emptyTr && state.emptyTr.parentNode) {
       state.emptyTr.remove();
     }
 
-    if (state.selected) {
+    if (state.selected && !reuse) {
       // 详情面板里名次可能变化，保持同步
       if (!els.drawer.hidden && els.drawer.classList.contains('open') && state.drawerKind === 'team') {
         updateDrawerStats();
@@ -680,7 +705,7 @@ function updateStatus() {
     /* 轻量性能计数：最近一次完整重算耗时与行数，供调试面板/自动化读取 */
     state.perf = {
       ms: Math.round((performance.now() - t0) * 10) / 10,
-      rows: rows.length,
+      rows: visible,
       count: (state.perf && state.perf.count || 0) + 1,
       at: Date.now()
     };
@@ -724,6 +749,7 @@ function updateStatus() {
     state.selected = teamId;
     state.drawerRow = row;
     openDrawer('team', '队伍详情');
+    els.drawerBody.scrollTop = 0;
     renderTeamDrawer(row);
     renderBoard(true);
   }
@@ -799,7 +825,9 @@ function updateStatus() {
     }
     html += '</div>';
 
+    var keepScroll = els.drawerBody.scrollTop;
     els.drawerBody.innerHTML = html;
+    els.drawerBody.scrollTop = keepScroll;
   }
 
   function updateDrawerStats() {
@@ -1268,7 +1296,7 @@ function updateStatus() {
 
     $('#search').addEventListener('input', function () {
       state.search = this.value;
-      renderBoard(true);
+      renderBoard(false);
     });
     $('#officialOnly').addEventListener('change', function () {
       state.officialOnly = this.checked;
@@ -1379,6 +1407,10 @@ function updateStatus() {
 
   function init() {
     cacheEls();
+    window.addEventListener('pagehide', flushPrefs);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) flushPrefs();
+    });
     var prefs = loadPrefs();
 
     var qs = null;
@@ -1499,13 +1531,16 @@ function updateStatus() {
      QOJ：关联比赛、题号映射、提交与轮询
      ============================================================ */
   var qojPollTimer = null;
+  var qojLogLines = [];
   var QOJ_STORE = 'xcpciovp.qoj.v1';
 
   function qojLog(line) {
     var pre = $('#qojLog');
     if (!pre) return;
     var t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-    pre.textContent += '[' + t + '] ' + line + '\n';
+    qojLogLines.push('[' + t + '] ' + line);
+    if (qojLogLines.length > 200) qojLogLines.splice(0, qojLogLines.length - 200);
+    pre.textContent = qojLogLines.join('\n') + '\n';
     pre.scrollTop = pre.scrollHeight;
   }
 
@@ -2231,5 +2266,7 @@ window.VPApp = {
     applyPayload: applyPayload,
     loadQoj: loadQoj,
     renderTimeCurve: renderTimeCurve,
+    renderBoard: renderBoard,
+    _cacheEls: cacheEls,
   };
 })();

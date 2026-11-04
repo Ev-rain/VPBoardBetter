@@ -56,10 +56,11 @@ docs/releases/           每个版本的发布说明（发版前先写在这里�
 ## 缓存策略
 
 - 静态资源：`gzip` + `ETag` + `304`（`app.js` 84 KB → 23 KB，二次打开 0 字节响应）。
-- 在线榜单数据：前端直连 `xcpcio.github.io`，靠浏览器 HTTP 缓存，不重复下载 490 KB 的 `run.json`。
-- 比赛列表：`/api/boards` 内存 + `_boards.cache.json` 缓存 6 小时（响应 `max-age=300`）；`/api/qoj/contests` 缓存 10 分钟（`_qoj-contests.cache.json`）。
+- 在线榜单数据：前端使用 `cache: 'no-cache'` 的条件请求（有 ETag 时走 `304`），`team.json` / `run.json` 直接 `res.json()` 解析，不再同时驻留整段文本；`config.json` 仍保留文本解析以兼容旧服务。
+- 比赛列表：`/api/boards` 内存 + `_boards.cache.json` 缓存 6 小时（响应 `max-age=300`）；重建时单飞（并发请求共用一次构建），并按路径复用已有场次的名称/日期，只补新增或缺失的 config。`/api/qoj/contests` 缓存 10 分钟（`_qoj-contests.cache.json`）。
 - 服务版本：`/api/health` 带 `build` 和 `features`，前端发现缺 `editorial` 就提示「本地服务是旧版本」，启动器也会结束/提示旧 node，避免新前端连旧接口。
-- 渲染：榜单只在「秒」变化时重算；实测 359 队一次重算 0.7–0.9 ms。
+- 渲染：`view.runs` 直接复用 `dataset.runs`（无手动提交时不复制 run 对象）；榜单只在有提交跨过当前秒时重算，安静秒复用上一次结果。359 队一次全量重算约 0.1–0.3 ms，全表 DOM 不重建。
+- 播放进度：连续播放时每 5 秒落盘一次，暂停/结束/页面隐藏时立即写入，避免 debounce 被每帧重置而丢进度。
 
 ## QOJ 集成
 

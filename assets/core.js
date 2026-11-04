@@ -358,27 +358,31 @@
     }
     if (dataset.myTeam && !teams.some(function (t) { return t.id === myId; })) teams.push(dataset.myTeam);
 
-    var runs = [];
-    for (var i = 0; i < dataset.runs.length; i++) {
-      var r = dataset.runs[i];
-      runs.push({
-        teamId: r.teamId, p: r.p,
-        t: timeMap.toVirtual(r.realTs),
-        realTs: r.realTs,
-        st: r.st, raw: r.raw, manual: false
-      });
+    var runs = dataset.runs;
+    var myRuns = dataset.myRuns || [];
+    if (myRuns.length) {
+      /* 手动提交是视图层追加的，不能写回 dataset；
+         普通提交只共享引用，t 原地重算即可，避免整份对象复制。 */
+      runs = runs.slice();
     }
-    for (var j = 0; j < (dataset.myRuns || []).length; j++) {
-      var m = dataset.myRuns[j];
-      runs.push({
-        teamId: m.teamId || myId, p: m.p,
-        t: m.t,
-        realTs: m.realTs != null ? m.realTs : m.t,
-        st: m.st, raw: m.raw || m.st, manual: true,
-        note: m.note || ''
-      });
+    for (var i = 0; i < runs.length; i++) {
+      var r = runs[i];
+      r.t = timeMap.toVirtual(r.realTs);
+      if (r.manual == null) r.manual = false;
     }
-    runs.sort(function (a, b) { return a.t - b.t; });
+    if (myRuns.length) {
+      for (var j = 0; j < myRuns.length; j++) {
+        var m = myRuns[j];
+        runs.push({
+          teamId: m.teamId || myId, p: m.p,
+          t: m.t,
+          realTs: m.realTs != null ? m.realTs : m.t,
+          st: m.st, raw: m.raw || m.st, manual: true,
+          note: m.note || ''
+        });
+      }
+      runs.sort(function (a, b) { return a.t - b.t; });
+    }
 
     var byTeam = new Map();
     var teamIndex = new Map();
@@ -414,13 +418,14 @@
     var P = view.problems.length;
     var penaltyPer = view.contest.penaltyMin;
     var rows = [];
+    var firstMap = new Map();
 
     for (var i = 0; i < view.teams.length; i++) {
       var team = view.teams[i];
       if (opts.onlyOfficial && !team.official) continue;
       var tmap = view.byTeam.get(team.id);
       var cells = new Array(P);
-      var solved = 0, penalty = 0, lastAc = -1, firstBlood = {};
+      var solved = 0, penalty = 0, lastAc = -1;
 
       for (var p = 0; p < P; p++) {
         var list = tmap && tmap[p];
@@ -440,6 +445,8 @@
           solved++;
           penalty += mins + wrong * penaltyPer;
           if (ac.t > lastAc) lastAc = ac.t;
+          var first = firstMap.get(p);
+          if (first == null || ac.t < first) firstMap.set(p, ac.t);
           cells[p] = {
             state: 'AC', attempts: wrong, minutes: mins,
             virtualMin: Math.floor(ac.t / 60000), t: ac.t, manual: !!ac.manual
@@ -488,7 +495,20 @@
         }
       }
     }
-    return { rows: rows, total: rows.length, medals: medals };
+    return { rows: rows, total: rows.length, medals: medals, firstMap: firstMap };
+  }
+
+  /* from→to 之间是否有提交；时间回退时返回 true，调用方不能复用旧榜单。 */
+  function hasRunsBetween(view, from, to) {
+    if (!view || !view.runs || from > to) return true;
+    var runs = view.runs;
+    var lo = 0, hi = runs.length;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (runs[mid].t <= from) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < runs.length && runs[lo].t <= to;
   }
 
   /* ---------------- 格式化 ---------------- */
@@ -551,6 +571,7 @@
     buildTimeMap: buildTimeMap,
     buildView: buildView,
     computeStandings: computeStandings,
+    hasRunsBetween: hasRunsBetween,
     fmtClock: fmtClock,
     fmtHMS: fmtHMS,
     fmtMinutes: fmtMinutes,

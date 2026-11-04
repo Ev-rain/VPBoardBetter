@@ -16,10 +16,25 @@
   function fetchText(url, timeout) {
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, timeout || TIMEOUT);
-    return fetch(url, { signal: ctrl.signal, cache: 'no-store', credentials: 'omit' })
+    return fetch(url, { signal: ctrl.signal, cache: 'no-cache', credentials: 'omit' })
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.text();
+      })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  /* 直接解析响应，避免 team.json / run.json 的完整文本和对象同时驻留。 */
+  function fetchJson(url, timeout, label) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, timeout || TIMEOUT);
+    return fetch(url, { signal: ctrl.signal, cache: 'no-cache', credentials: 'omit' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .catch(function (e) {
+        throw new Error((label || 'JSON') + ' 读取失败：' + (e && e.message || e));
       })
       .finally(function () { clearTimeout(timer); });
   }
@@ -105,11 +120,11 @@
     var teamRaw = null, runRaw = null;
     onStatus && onStatus('读取题目队伍与提交记录 …');
     var results = await Promise.allSettled([
-      fetchText(base + 'team.json'),
-      fetchText(base + 'run.json')
+      fetchJson(base + 'team.json', undefined, 'team.json'),
+      fetchJson(base + 'run.json', undefined, 'run.json')
     ]);
-    if (results[0].status === 'fulfilled') teamRaw = parseJson(results[0].value, 'team.json');
-    if (results[1].status === 'fulfilled') runRaw = parseJson(results[1].value, 'run.json');
+    if (results[0].status === 'fulfilled') teamRaw = results[0].value;
+    if (results[1].status === 'fulfilled') runRaw = results[1].value;
     if (!runRaw) {
       throw new Error('run.json 读取失败：' + (results[1].reason && results[1].reason.message || '未知错误'));
     }
@@ -149,11 +164,11 @@
           var cfgText = await fetchText(proxyUrl(b + 'config.json'));
           var cfg = parseJson(cfgText, 'config.json');
           var pair = await Promise.allSettled([
-            fetchText(proxyUrl(b + 'team.json')),
-            fetchText(proxyUrl(b + 'run.json'))
+            fetchJson(proxyUrl(b + 'team.json'), undefined, 'team.json'),
+            fetchJson(proxyUrl(b + 'run.json'), undefined, 'run.json')
           ]);
-          var runRaw = pair[1].status === 'fulfilled' ? parseJson(pair[1].value, 'run.json') : null;
-          var teamRaw = pair[0].status === 'fulfilled' ? parseJson(pair[0].value, 'team.json') : null;
+          var runRaw = pair[1].status === 'fulfilled' ? pair[1].value : null;
+          var teamRaw = pair[0].status === 'fulfilled' ? pair[0].value : null;
           if (!runRaw) throw new Error('run.json 代理读取失败');
           if (!teamRaw) teamRaw = synthesizeTeams(runRaw);
           return { config: cfg, teams: teamRaw, runs: runRaw, source: b, viaProxy: true };
