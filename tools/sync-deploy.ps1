@@ -48,7 +48,8 @@ foreach ($item in $runtime) {
 
 if ($Clean) {
     $devOnly = @('docs', 'tools\build-exe.ps1', 'tools\collect.js', 'tools\launcher',
-                 'tools\test-core.js', 'tools\test-curve.js', 'tools\test-ui.js')
+                 'tools\test-core.js', 'tools\test-curve.js', 'tools\test-ui.js',
+                 'tools\test-app.js', 'tools\test-data.js', 'tools\sync-deploy.ps1')
     foreach ($item in $devOnly) {
         $path = Join-Path $Target $item
         if (Test-Path $path) { Remove-Item -Path $path -Recurse -Force }
