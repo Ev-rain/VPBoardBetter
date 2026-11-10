@@ -200,6 +200,9 @@
       WRONG_ANSWER: 'WA', WA: 'WA', REJECTED: 'WA', FAILED: 'WA', NO: 'WA', '0': 'WA',
       TIME_LIMIT_EXCEEDED: 'TLE', TLE: 'TLE', MLE: 'MLE', MEMORY_LIMIT_EXCEEDED: 'MLE',
       RUNTIME_ERROR: 'RE', RE: 'RE', COMPILATION_ERROR: 'CE', CE: 'CE',
+      /* 有些数据源写作 Compile Error / Compiler Error / Compilation Failed，
+         归一化后是这三个键；不能落到兜底的 WA，否则会被多算一次罚时 */
+      COMPILE_ERROR: 'CE', COMPILER_ERROR: 'CE', COMPILATION_FAILED: 'CE',
       PRESENTATION_ERROR: 'PE', PE: 'PE', OUTPUT_LIMIT_EXCEEDED: 'OLE',
       IDLENESS_LIMIT_EXCEEDED: 'ILE', WRONG_ANSWER_OR_TLE: 'WA', HACKED: 'WA',
       JUDGEMENT_FAILED: 'FAILED', JUDGE_FAILED: 'FAILED', SYSTEM_ERROR: 'FAILED', UNKNOWN_ERROR: 'FAILED'
@@ -268,20 +271,39 @@
     return out;
   }
 
+  /* 题目列表缺失时，先按提交里出现过的题号造一份。
+     必须在 normalizeRuns 之前做：那边题号对不上会直接丢掉整条提交。 */
+  function problemsFromRuns(rawRuns) {
+    if (!Array.isArray(rawRuns)) return [];
+    var order = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < rawRuns.length; i++) {
+      var r = rawRuns[i];
+      if (!r || typeof r !== 'object') continue;
+      var pid = r.problem_id != null ? r.problem_id : (r.problemId != null ? r.problemId : r.problem);
+      if (pid == null) continue;
+      var key = String(pid);
+      if (seen[key]) continue;
+      seen[key] = 1;
+      order.push(key);
+    }
+    order.sort(function (a, b) {
+      var na = /^\d+$/.test(a), nb = /^\d+$/.test(b);
+      if (na && nb) return parseInt(a, 10) - parseInt(b, 10);
+      if (na !== nb) return na ? -1 : 1;
+      return a < b ? -1 : (a > b ? 1 : 0);
+    });
+    return order.map(function (k) { return { id: k, label: k, color: '', title: '' }; });
+  }
+
   /* ---------------- 组装数据集 ---------------- */
   function buildDataset(payload) {
-    var contest = normalizeContest(payload.config || payload.contest);
-    var problems = normalizeProblems(payload.config || payload.contest, contest);
+    var cfg = payload.config || payload.contest;
+    var contest = normalizeContest(cfg);
+    var problems = normalizeProblems(cfg, contest);
     var teams = normalizeTeams(payload.teams);
+    if (!problems.length) problems = problemsFromRuns(payload.runs);
     var runs = normalizeRuns(payload.runs, problems, contest);
-    if (!problems.length) {
-      // 题目信息缺失时用提交里出现过的标签兜底
-      var seen = new Set();
-      runs.forEach(function (r) { seen.add(r.p); });
-      problems = Array.from(seen).sort(function (a, b) { return a - b; }).map(function (i) {
-        return { id: String(i), label: String(i + 1), color: '', title: '' };
-      });
-    }
     return {
       contest: contest,
       problems: problems,
@@ -434,10 +456,11 @@
         for (var k = 0; k < list.length; k++) {
           var run = list[k];
           if (run.t > elapsed) break;
+          /* 编译错误不算罚时，也不占格子：封榜期同样不能因为它冒出一个 ? */
+          if (run.st === 'CE') continue;
           if (frozen && run.t > view.freezeStart) { hidden = true; continue; }
           if (run.st === 'AC') { ac = run; break; }
           if (run.st === 'PD') { pending = true; continue; }
-          if (run.st === 'CE') { continue; }   /* 编译错误不算罚时，也不占格子 */
           wrong++;
         }
         if (ac) {

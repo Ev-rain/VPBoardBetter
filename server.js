@@ -280,7 +280,20 @@ function compressible(ext) {
 }
 
 function serveStatic(req, res, pathname) {
-  let rel = decodeURIComponent(pathname);
+  let rel;
+  try {
+    rel = decodeURIComponent(pathname);
+  } catch (e) {
+    // %E0%A4%A 这类非法百分号编码：是请求坏了，不是服务器坏了
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('400 Bad Request');
+    return;
+  }
+  if (rel.indexOf('\0') >= 0) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('400 Bad Request');
+    return;
+  }
   if (rel === '/' || rel === '') rel = '/index.html';
   const file = path.normalize(path.join(ROOT, rel));
   if (!file.startsWith(ROOT)) { res.writeHead(403); res.end('Forbidden'); return; }

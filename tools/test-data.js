@@ -68,6 +68,13 @@ require(path.join(__dirname, '..', 'assets', 'data.js'));
   ok(runCall && runCall.usedJson && !runCall.usedText, 'run.json 直接解析，不驻留文本');
   ok(configCall && configCall.usedText, 'config.json 仍走文本兜底');
 
+  console.log('— 文件识别 —');
+  ok(global.Data.classifyJson([{ problem_id: 0, team_id: 't1', result: 'ACCEPTED', timestamp: 1 }]) === 'runs',
+    '只带 result 的提交仍识别为 runs');
+  ok(global.Data.classifyJson([{ problem_id: 0, team_id: 't1', status: 'correct', timestamp: 1 }]) === 'runs',
+    '带 status 的提交识别为 runs');
+  ok(global.Data.classifyJson([{ team_id: 't1', name: 'Alpha' }]) === 'teams', '队伍文件识别为 teams');
+
   console.log(failures ? '\n失败 ' + failures + ' 项' : '\n全部通过 ✓');
   process.exit(failures ? 1 : 0);
 })().catch((e) => {

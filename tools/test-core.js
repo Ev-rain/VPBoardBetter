@@ -212,5 +212,53 @@ console.log('— 视图复用与事件查询 —');
   ok(same, 'firstMap 与逐格扫描结果一致', [stEnd.firstMap.size, expected.size]);
 }
 
+console.log('— 题目列表缺失时用提交兜底 —');
+{
+  const noProbConfig = {
+    contest_name: 'No Problems', start_time: 1762651800000, end_time: 1762669800000,
+    penalty: 1200, frozen_time: 3600
+  };
+  const noProbRuns = [
+    { team_id: 't1', problem_id: 'B', timestamp: 600000, status: 'ACCEPTED' },
+    { team_id: 't1', problem_id: 'A', timestamp: 300000, status: 'ACCEPTED' }
+  ];
+  const dsNo = VP.buildDataset({ config: noProbConfig, teams: { t1: { name: 'Solo' } }, runs: noProbRuns });
+  ok(dsNo.problems.length === 2, '从提交里造出 2 道题', dsNo.problems.length);
+  ok(dsNo.runs.length === 2, '提交没有在解析阶段被丢掉', dsNo.runs.length);
+  ok(dsNo.problems.map(p => p.label).join('') === 'AB', '题号顺序稳定', dsNo.problems.map(p => p.label).join(''));
+  const stNo = VP.computeStandings(VP.buildView(dsNo, 'full'), 3600e3, false);
+  ok(stNo.rows[0].solved === 2, '两题都进榜单', stNo.rows[0].solved);
+}
+
+console.log('— 封榜期的编译错误 —');
+{
+  const ceConfig = {
+    contest_name: 'CE Contest', start_time: 1762651800000, end_time: 1762669800000,
+    penalty: 1200, frozen_time: 3600, problems: ['A', 'B']
+  };
+  const ceRuns = [
+    { team_id: 't1', problem_id: 0, timestamp: 300000, status: 'ACCEPTED' },
+    { team_id: 't1', problem_id: 1, timestamp: 4.5 * 3600e3, status: 'COMPILATION_ERROR' },
+    { team_id: 't2', problem_id: 1, timestamp: 4.5 * 3600e3, status: 'WRONG_ANSWER' }
+  ];
+  const dsCe = VP.buildDataset({ config: ceConfig, teams: { t1: { name: 'C1' }, t2: { name: 'C2' } }, runs: ceRuns });
+  const stCe = VP.computeStandings(VP.buildView(dsCe, 'full'), 5 * 3600e3, true);
+  const c1 = stCe.rows.find(r => r.team.id === 't1');
+  const c2 = stCe.rows.find(r => r.team.id === 't2');
+  ok(c1.cells[1].state === 'none', '封榜期的 CE 不冒 ? 格子', c1.cells[1]);
+  ok(c2.cells[1].state === 'FZ', '封榜期的 WA 仍然是 ? 格子', c2.cells[1]);
+  ok(c1.solved === 1 && c1.penalty === 5, 'CE 不影响过题数和罚时', [c1.solved, c1.penalty]);
+}
+
+console.log('— 判定词归一化 —');
+{
+  const ceWords = ['Compilation Error', 'Compile Error', 'Compiler Error', 'Compilation Failed', 'CE', 'ce'];
+  const bad = ceWords.filter(w => VP.normalizeStatus(w).st !== 'CE');
+  ok(bad.length === 0, '各种编译错误写法都归一化为 CE', bad);
+  ok(VP.normalizeStatus('Wrong Answer').st === 'WA', 'Wrong Answer 仍是 WA');
+  ok(VP.normalizeStatus('Runtime Error').st === 'RE', 'Runtime Error 仍是 RE');
+  ok(VP.normalizeStatus('nonsense').st === 'WA', '未知判定仍按 WA 兜底');
+}
+
 console.log(failures === 0 ? '\n全部通过 ✓' : '\n失败 ' + failures + ' 项 ✗');
 process.exit(failures === 0 ? 0 : 1);

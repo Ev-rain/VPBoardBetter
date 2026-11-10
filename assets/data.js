@@ -189,7 +189,8 @@
       if (!json.length) return 'empty';
       var first = json[0];
       if (first && (first.problem_id != null || first.problemId != null) &&
-          (first.team_id != null || first.teamId != null) && (first.status != null || first.verdict != null)) return 'runs';
+          (first.team_id != null || first.teamId != null) &&
+          (first.status != null || first.verdict != null || first.result != null)) return 'runs';
       if (first && (first.name != null || first.team_id != null)) return 'teams';
       return 'unknown';
     }

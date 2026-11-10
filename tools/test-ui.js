@@ -68,6 +68,10 @@ function get(port, p) {
   ok('旧 /api/frame/state 已 404', frame.status === 404, 'status=' + frame.status);
   const home = await get(port, '/');
   ok('首页 200 且含 app 容器', home.status === 200 && home.body.indexOf('id="app"') >= 0);
+  const badPct = await get(port, '/%E0%A4%A');
+  ok('非法百分号编码返回 400', badPct.status === 400, 'status=' + badPct.status + ' ' + badPct.body.slice(0, 40));
+  const badNul = await get(port, '/index.html%00.png');
+  ok('路径含 NUL 返回 400', badNul.status === 400, 'status=' + badNul.status + ' ' + badNul.body.slice(0, 40));
 
   child.kill();
   console.log(failed ? ('\n失败 ' + failed + ' 项') : '\n全部通过 ✓');
