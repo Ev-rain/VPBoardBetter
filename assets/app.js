@@ -77,7 +77,7 @@
     emptyTr: null,
     perf: null,
     lastRender: 0,
-    lastFrame: 0,
+    playAnchor: 0,
     dragging: false
   };
 
@@ -141,6 +141,30 @@
   }
 
   /* ---------------- 时间轴 ---------------- */
+
+  /* 回放进度锚定在墙钟上：elapsed = Date.now() − playAnchor。
+     rAF 只负责把结果画出来——窗口被遮挡、最小化或系统休眠时浏览器会停掉
+     rAF，若按帧累加 dt，这段时间就白丢了（整场会比现实时间短）。改成墙钟
+     差值后，恢复渲染的第一帧就直接追上，3 小时模式始终占用 3 小时现实时间。 */
+  function nowMs() { return Date.now(); }
+
+  function anchorPlay() {
+    state.playAnchor = nowMs() - state.elapsed;
+  }
+
+  /* 按墙钟推进进度。返回后 elapsed 已是最新值（到点则已 finish）。 */
+  function syncPlayed() {
+    if (!state.view) return;
+    var V = state.view.virtualDuration;
+    var e = nowMs() - state.playAnchor;
+    if (e < state.elapsed - 2000) {
+      // 系统时间被往回调：以当前进度重新起锚，不让回放倒退
+      anchorPlay();
+      return;
+    }
+    state.elapsed = clamp(e, 0, V);
+  }
+
   function finish() {
     state.finished = true;
     state.playing = false;
@@ -156,6 +180,7 @@
     state.finished = false;
     state.playing = false;
     state.frozen = false;
+    anchorPlay();
     updatePlayButton();
     updateClock();
     renderBoard(true);
@@ -163,10 +188,18 @@
 
   function setPlaying(v) {
     if (!state.view) return;
-    if (!v && state.playing) flushPrefs();
+    if (!v && state.playing) {
+      syncPlayed();
+      if (state.elapsed >= state.view.virtualDuration) { finish(); return; }
+      state.playing = false;
+      flushPrefs();
+      updateClock();
+      updatePlayButton();
+      return;
+    }
     if (v && state.finished) restart();
     state.playing = !!v;
-    state.lastFrame = 0;
+    anchorPlay();
     updatePlayButton();
   }
 
@@ -223,6 +256,7 @@
     if (!state.view) return;
     var V = state.view.virtualDuration;
     state.elapsed = clamp(ms, 0, V);
+    anchorPlay();
     if (state.elapsed >= V) { finish(); }
     else { state.finished = false; }
     updateClock();
@@ -236,25 +270,18 @@
   function tick(ts) {
     requestAnimationFrame(tick);
     if (!state.view) return;
-    if (state.playing) {
-      if (!state.lastFrame) state.lastFrame = ts;
-      var dt = clamp(ts - state.lastFrame, 0, 300);
-      state.lastFrame = ts;
-      state.elapsed += dt;
-      if (state.elapsed >= state.view.virtualDuration) {
-        finish();
-        renderBoard(true);
-      } else {
-        updateClock();
-        if (ts - state.lastRender > 90) renderBoard(false);
-      }
-      if (!lastAutoSave || ts - lastAutoSave >= 5000) {
-        lastAutoSave = ts;
-        savePrefs();
-      }
+    if (!state.playing) { lastAutoSave = 0; return; }
+    syncPlayed();
+    if (state.elapsed >= state.view.virtualDuration) {
+      finish();
+      renderBoard(true);
     } else {
-      state.lastFrame = 0;
-      lastAutoSave = 0;
+      updateClock();
+      if (ts - state.lastRender > 90) renderBoard(false);
+    }
+    if (!lastAutoSave || ts - lastAutoSave >= 5000) {
+      lastAutoSave = ts;
+      savePrefs();
     }
   }
 
@@ -281,6 +308,7 @@
     state.finished = false;
     state.playing = false;
     state.frozen = false;
+    anchorPlay();
     state.myTeamId = state.myTeam ? state.myTeam.id : null;
     rebuildView();
     updateTicks();
@@ -319,6 +347,7 @@
     state.frozen = false;
     if (state.view) {
       state.elapsed = clamp(state.elapsed, 0, state.view.virtualDuration);
+      anchorPlay();
       var V = state.view.virtualDuration;
       state.frozen = !state.finished && state.view.freezeStart > 0 && state.elapsed >= state.view.freezeStart && state.elapsed < V;
     }
@@ -340,6 +369,7 @@
     rebuildView();
     state.elapsed = frac * state.view.virtualDuration;
     if (wasFinished) { state.elapsed = state.view.virtualDuration; state.finished = true; }
+    anchorPlay();
     $$('#modeSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === mode); });
     updateHeader();
     updateClock();
@@ -2268,5 +2298,8 @@ window.VPApp = {
     renderTimeCurve: renderTimeCurve,
     renderBoard: renderBoard,
     _cacheEls: cacheEls,
+    _tick: tick,
+    _setPlaying: setPlaying,
+    _seekTo: seekTo,
   };
 })();
