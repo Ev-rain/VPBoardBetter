@@ -166,7 +166,7 @@ node tools/test-app.js         # 单独跑界面 VM 集成
 node --check assets/app.js     # 语法
 ```
 
-`tools/bench-ux.js` 仅开发用：`--bench` 默认只跑 359 队南京真实 fixture 的五类真实交互（load / modeSwitch / search / scroll / drawer），`--screens` 生成 2 视口 × 3 DPR × 8 状态截图与对比度原始值；3000 队和 `_seekTo` 强制事件重绘不再默认运行（见 `docs/ux-baseline-2026-12-18.md` 的范围裁决）。低完整性终端里 Edge 可能无法启动，需要由正常终端运行。
+`tools/bench-ux.js` 仅开发用：`--bench` 默认只跑 359 队南京真实 fixture 的五类真实交互（load / modeSwitch / search / scroll / drawer），`--screens` 生成 2 视口 × 3 DPR × 14 状态（84 张）与按状态对比度原始值；3000 队和 `_seekTo` 强制事件重绘不默认运行（见 `docs/visual-upgrade-verification-2026-12-18.md`）。低完整性终端里 Edge 可能无法启动，需要由正常终端运行。
 
 ## 2.0.0 工程落地说明
 
@@ -186,4 +186,4 @@ node --check assets/app.js     # 语法
 - **DOM 与焦点**：`openModal()` 记录打开者并在 `closeModal()` 恢复焦点；`:focus-visible` 统一可见 outline；纯图标按钮有 `aria-label`（播放/暂停、帮助、抽屉关闭、动态编辑/删除/放弃任务）；`prefers-reduced-motion` 下模态/抽屉/通知/播放/跳行过渡降为瞬时。
 - **数据与存储**：没有新增 localStorage key，不改 schema；训练条折叠与复盘展开是内存态，新载入/重开默认展开、新比赛训练条恢复展开；复盘只在已结束且 `standings`/`view` 身份变化时重算缓存，搜索只藏行不改复盘。
 - **消息文案**：加载成功等非阻断提示不再 fixed 覆盖榜行；记录校验错误在当前弹窗内显示；存储写入失败/记录损坏用 `ttlMs:0` 的常驻 `storage-error` / `records-corrupt` 错误，同 key 合并，不冒充成功。
-- **基线/验收**：`docs/ux-baseline-2026-12-18.md`（两轮 clean 359 队结果与 48 张基线截图）与 `docs/ux-after-2026-12-18/`（改后 48 张对照、`bench.json`、`screenshots.json`）记录了测量条件、hash、数据范围和噪声解释；对比度 23 个代表选择器全部达标。`node tools/test-all.js` 为 10 组全绿，`node tools/ux-smoke.js` 为真实 Edge 操作冒烟。
+- **基线/验收**：当前以 `docs/visual-upgrade-before-2026-12-18/`（84 张改前基线）与 `docs/visual-upgrade-after-2026-12-18/`（84 张最终矩阵、`bench.json`、`screenshots.json`）为准；`screenshots.json` 记录真实 seed、stateProof 与 60 条对比度实测，验收摘要见 `docs/visual-upgrade-verification-2026-12-18.md`。旧 `ux-*` 工程文档与旧截图已作为过期产物清理（git 历史可追溯）。`node tools/test-all.js` 为 10 组全绿，`node tools/ux-smoke.js` 为 61 项真实 Edge 操作冒烟。

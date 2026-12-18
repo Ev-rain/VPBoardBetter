@@ -28,7 +28,7 @@
 
 四个主区均已升级：顶栏→masthead；控制条→独立回放控制台卡片；绿色方块墙→记分牌式表格；训练条→品牌黄身份条。空态/恢复/复盘/抽屉/弹窗/帮助/通知共用同一 token、圆角、头部和状态语言。
 
-Checkpoint 实看记录（作者自查，过程截图分别保留在 `visual-upgrade-after-2026-12-18/p1`、`p2`、`p3`，最终矩阵在 after 根目录）：
+Checkpoint 实看记录（作者自查；P1/P2/P3 中间截图已作为过期过程产物清理，最终矩阵在 after 根目录）：
 
 - P1 1440/926 `mid`：壳层从四段工具条变为 masthead + 控制台卡片 + 品牌黄主按钮/模式（随 P1 提交）。
 - P2 1440/926 `mid-my`：AC 不再整面实心绿块；队名/名次/过题/罚时成为主层级；训练条 44px 单行、黄竖线、名次主数字（随 P2 提交）。
@@ -82,7 +82,7 @@ Checkpoint 实看记录（作者自查，过程截图分别保留在 `visual-upg
 - 无新 localStorage key/schema；训练、记录、撤销、通知队列代码路径未改；复盘仅改 HTML 字符串呈现，`VPRecap.build` 输出/缓存条件未动；`recapHtml` 零罚时使用 `denom=1` 守卫且百分比归一化，不产生 `NaN`/`undefined`。
 - 所有现有控件 id、`data-*`、ARIA、键盘语义保留；`#myRecord` 仍 `.btn.primary`；训练条四个按钮 id 与嵌套保留；`notifications` 宿主迁移逻辑未改。
 - `.app` 保持纵向 flex；`.board-wrap` 关键 `flex/min-height/overflow` 与表 `table-layout:fixed`、`--board-min-width` 保留；926 横向滚动仅在榜内。
-- 可 revert：P1–P4 各自独立提交；旧 `docs/ux-after-2026-12-18/` 与旧基线未覆盖；新增 before/after 独立目录。
+- 可 revert：P1–P4 各自独立提交；旧 UX 证据与 P1–P3 中间截图已按 2026-12-19 清理要求删除（git 历史可追溯）；当前保留 before/after 最终矩阵。
 - `_chrome-task.cmd`、`_chrome-test.cmd` 是工作区既有未跟踪用户文件，全部提交未包含。
 
 ## 7. 独立审查
@@ -94,3 +94,7 @@ Checkpoint 实看记录（作者自查，过程截图分别保留在 `visual-upg
   2. `test-app.js` 仅断言复盘 KPI/构成条结构，未断言具体数值、条宽比例与零罚时 fixture。
   3. `tr.my-team:hover` / `tr.reference-team:hover` 被同权重行底色压住，hover 反馈不明显（纯观感）。
 - **证据溯源 Minor 已处理**：旧最终矩阵的 `screenshots.json.env.commit=298105e, dirty=true`（生成于 P4 提交前）；修复后先在干净树提交代码/文档，再重新生成最终矩阵，使 `env.commit=5acf3ee` 对应当前代码提交且 `dirty=false`。最终值见新 `screenshots.json.env`。
+
+## 8. 过期工程文档清理（2026-12-19）
+
+按用户确认执行“全部清理”：删除被取代的旧规划/审核/验收文档（`architecture-audit-2026-11-04.md`、`engineering-plan-proposal-2026-12-18.md`、`engineering-solution-2026-12-18.md`、`optimization-ux-engineering-plan-2026-12-18.md`、`optimization-ux-engineering-plan-2026-12-18-v2.md`、`optimization-ux-engineering-solution-2026-12-18.md`、`optimization-ux-recommendations-2026-12-18.md`、`practicality-audit-2026-12-18.md`、`ux-baseline-2026-12-18.md`、`ux-baseline-2026-12-18.json`、`ux-baseline-2026-12-18.run2.json`、`ux-verification-2026-12-18.md`），以及旧 UX 基线与 P1/P2/P3 中间矩阵/截图目录。保留 `README.md`、`DEVELOPMENT.md`、`releases/`、本验收记录、[视觉升级规划书](visual-upgrade-plan-2026-12-18.md)、[施工清单](superpowers/plans/2026-12-18-visual-upgrade-broadcast-yellow.md)、最终 before/after 矩阵与并排对照页。`DEVELOPMENT.md` 与规划书状态已同步改为当前口径；删除内容可在 git 历史中追溯。

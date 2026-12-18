@@ -3,7 +3,7 @@
 > 方向：A. 赛场转播控制台（Broadcast Yellow）。  
 > 页面代码基线 `636c541`；施工提交见 `git log --oneline 12ba5d1..HEAD`：  
 > `532ec9d` 施工清单 → `e539993` P0 真实状态基线 → `822fccd` P1 壳层/控制台 → `7e6e7b8` P2 记分牌/身份条 → `298105e` P3 复盘/舞台卡/覆盖层 → 最终 P4 提交见本节仓库 HEAD。
-> 本目录为最终外观；P1/P2/P3 过程截图保留在 `p1/`、`p2/`、`p3/` 供 checkpoint 对照。改前基线在 [visual-upgrade-before-2026-12-18](../visual-upgrade-before-2026-12-18/)。
+> 本目录为最终外观；最终验收摘要见 [visual-upgrade-verification-2026-12-18.md](../visual-upgrade-verification-2026-12-18.md)，改前基线在 [visual-upgrade-before-2026-12-18](../visual-upgrade-before-2026-12-18/)。P1/P2/P3 中间矩阵已作为过期过程产物清理，checkpoint 结论保留在验收记录。
 
 ## 最终截图矩阵
 
