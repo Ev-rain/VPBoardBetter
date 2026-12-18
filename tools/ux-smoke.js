@@ -71,9 +71,52 @@ async function main() {
     return {height:b.height,barScroll:bar.scrollWidth,barClient:bar.clientWidth,docScroll:document.documentElement.scrollWidth,innerWidth:innerWidth};
   })()`);
   ok(r.height >= 30 && r.height <= 48 && r.barScroll <= r.barClient + 1 && r.docScroll <= r.innerWidth + 1, '926×768：训练条单行、整页不横向溢出', r);
+  r = await ev(`(function(){
+    var c=document.querySelector('.controls').getBoundingClientRect(), b=document.getElementById('boardWrap').getBoundingClientRect();
+    var cs=getComputedStyle(document.querySelector('.controls'));
+    return {left:c.left,right:c.right,innerWidth:innerWidth,h:c.height,bottom:c.bottom,scroll:document.querySelector('.controls').scrollWidth,
+      client:document.querySelector('.controls').clientWidth,boardH:b.height,clock:getComputedStyle(document.querySelector('.clock-main')).fontSize,docScroll:document.documentElement.scrollWidth};
+  })()`);
+  ok(r.left >= 10 && r.right <= r.innerWidth - 10 && r.scroll <= r.client + 1 && r.h <= 84 && r.boardH > 200 && r.docScroll <= r.innerWidth + 1,
+    '926×768：控制台卡片不溢出、不挤掉主榜可用高度', r);
   await bench.setViewport(cdp, 1440, 900, 1);
   await sleep(120);
   await noError('初始加载');
+
+  /* —— 视觉升级 P1：Broadcast Yellow 基础控件与壳层断言（只追加）—— */
+  r = await ev(`(function(){
+    function cs(s){return getComputedStyle(document.querySelector(s));}
+    function rect(s){return document.querySelector(s).getBoundingClientRect();}
+    function rgb(c){var m=/rgba?\\(([^)]+)\\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(function(x){return parseFloat(x);});return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1};}
+    var top=rect('.topbar'), ctl=rect('.controls'), play=rect('#btnPlay'), ps=cs('#btnPlay'), pcs=cs('.btn.primary'), on=cs('#modeSeg button.on');
+    var ctlCs=cs('.controls'), chk=cs('.chk'), fill=rgb(cs('#timelineFill').backgroundColor);
+    return {innerWidth:innerWidth,topH:top.height,ctlL:ctl.left,ctlR:ctl.right,ctlRadius:parseFloat(ctlCs.borderRadius),ctlBorder:ctlCs.borderTopWidth,ctlBg:ctlCs.backgroundColor,
+      playBg:rgb(ps.backgroundColor),playColor:rgb(ps.color),playW:play.width,playH:play.height,playRadius:ps.borderRadius,
+      clockSize:parseFloat(cs('.clock-main').fontSize),clockVariant:cs('.clock-main').fontVariantNumeric,
+      fillBg:fill,onBg:rgb(on.backgroundColor),onColor:rgb(on.color),primaryBg:rgb(pcs.backgroundColor),primaryColor:rgb(pcs.color),
+      searchH:rect('#search').height,chkRadius:parseFloat(chk.borderRadius),chkBg:rgb(chk.backgroundColor),stage:/radial-gradient/.test(cs('body').backgroundImage)};
+  })()`);
+  const isRgb = (c, rr, gg, bb) => c && c.r === rr && c.g === gg && c.b === bb;
+  ok(r.topH >= 64 && r.topH <= 76, 'P1 1440：顶栏成为 64–72px masthead', r.topH);
+  ok(r.ctlL >= 12 && r.ctlR <= r.innerWidth - 12 && r.ctlBorder === '1px' && r.ctlRadius >= 12 && !/rgba\(0, 0, 0, 0\)/.test(r.ctlBg),
+    'P1 1440：回放控制台是独立 surface 卡片', {l:r.ctlL,r:r.ctlR,border:r.ctlBorder,radius:r.ctlRadius,bg:r.ctlBg});
+  ok(isRgb(r.playBg,255,201,60) && isRgb(r.playColor,26,19,0) && r.playW >= 48 && r.playH >= 48 && r.playRadius === '50%',
+    'P1 1440：播放按钮为品牌黄实心圆、深色图标', {bg:r.playBg,color:r.playColor,w:r.playW,h:r.playH,radius:r.playRadius});
+  ok(r.clockSize >= 36 && /tabular-nums/.test(r.clockVariant), 'P1 1440：主时钟为 36–40px 等宽数字', r.clockSize);
+  ok(isRgb(r.fillBg,255,201,60) && isRgb(r.onBg,255,201,60) && isRgb(r.onColor,26,19,0),
+    'P1 1440：进度填充与当前模式使用品牌黄', {fill:r.fillBg,on:r.onBg,onColor:r.onColor});
+  ok(isRgb(r.primaryBg,255,201,60) && isRgb(r.primaryColor,26,19,0), 'P1 1440：.btn.primary 为品牌黄深字', {bg:r.primaryBg,color:r.primaryColor});
+  ok(r.searchH >= 34 && r.chkRadius >= 999 && r.chkBg && r.chkBg.a > 0 && r.stage, 'P1 1440：筛选工具行与舞台底生效', {searchH:r.searchH,chkRadius:r.chkRadius,chkBg:r.chkBg,stage:r.stage});
+  r = await ev(`(function(){
+    document.body.classList.add('hosted');
+    var top=document.querySelector('.topbar').getBoundingClientRect(), h=document.getElementById('contestName').getBoundingClientRect(), a=document.querySelector('.top-actions').getBoundingClientRect();
+    var c=getComputedStyle(document.querySelector('.contest-head'));
+    var pad=c.paddingLeft, border=c.borderLeftWidth;
+    document.body.classList.remove('hosted');
+    return {topH:top.height,titleH:h.height,headRight:h.right,actionsLeft:a.left,pad:pad,border:border};
+  })()`);
+  ok(r.topH >= 64 && r.titleH > 0 && r.headRight <= r.actionsLeft + 1 && r.pad === '0px' && r.border === '0px',
+    'P1 hosted：隐藏品牌后赛事标题不重叠且左侧无残留竖线', r);
 
   await ev(`document.getElementById('myBarTodo').click()`);
   await sleep(80);

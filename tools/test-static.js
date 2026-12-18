@@ -56,5 +56,24 @@ ok(css.includes('--surface-0') && css.includes('--text-tertiary') && css.include
 ok(!/\.topbar::after\s*\{[^}]*linear-gradient/.test(css) && !/\.brand-text strong\s*\{[^}]*background-clip:\s*text/.test(css) &&
   !/\.play-btn\s*\{[^}]*radial-gradient/.test(css) && !/\.badge-freeze\s*\{[^}]*animation:\s*pulse/.test(css),
   '顶栏/品牌/播放/封榜的指定装饰噪声已收敛');
+
+// —— 视觉升级 P1：Broadcast Yellow token 合约（只追加，不改旧断言）——
+const hasToken = (name, value) => new RegExp('--' + name + '\\s*:\\s*' + value + '\\s*;', 'i').test(css);
+ok(hasToken('surface-0', '#070B10') && hasToken('surface-1', '#0C131C') && hasToken('surface-2', '#131E2A') &&
+  hasToken('surface-3', '#1B2A3A') && hasToken('surface-raised', '#111B27') && hasToken('brand', '#FFC93C') &&
+  hasToken('brand-hover', '#FFD968') && hasToken('brand-ink', '#1A1300') && hasToken('accent', '#66B8FF') &&
+  hasToken('text-primary', '#F1F5FA') && hasToken('text-secondary', '#B4C4D4') && hasToken('text-tertiary', '#8B9EB0') &&
+  hasToken('line-strong', '#2A3C50') && hasToken('line-subtle', '#1B2938') && hasToken('green', '#4BD17B') &&
+  hasToken('red', '#FF7380') && hasToken('amber', '#F5C451') && hasToken('radius-sm', '6px') &&
+  hasToken('radius-md', '10px') && hasToken('radius-lg', '14px'),
+  'CSS :root 冻结 Broadcast Yellow 角色 token 值');
+const oldToken=/--(bg|bg-2|panel|panel-2|panel-3|border|border-soft|text|text-dim|text-mute|accent-2|radius|shadow)\s*[),;:]/;
+ok(!oldToken.test(css), '旧色变量名/旧 radius/shadow 名不再残留在 CSS 中');
+ok(!css.includes('#1e3category'), '旧 seg 选择器的无效背景声明已清除');
+const cssDefined = new Set(Array.from(css.matchAll(/(--[a-z0-9-]+)\s*:/gi), m => m[1].toLowerCase()));
+const dynamicVars = new Set(['--board-min-width']);
+const cssMissing = Array.from(new Set(Array.from(css.matchAll(/var\((--[a-z0-9-]+)/gi), m => m[1].toLowerCase())))
+  .filter(n => !cssDefined.has(n) && !dynamicVars.has(n));
+ok(cssMissing.length === 0, '所有 CSS var() 引用都有定义（或属于 JS 注入的动态变量）', cssMissing);
 console.log(failed ? '\n失败 ' + failed + ' 项' : '\n全部通过 ✓');
 process.exit(failed ? 1 : 0);
