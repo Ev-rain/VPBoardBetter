@@ -37,6 +37,13 @@ async function main() {
   })()`);
   ok(!r.cardHidden && r.wrapH > 300 && r.cardTop >= r.wrapTop - 1 && r.cardBottom <= r.wrapBottom + 1 && Math.abs(r.statusBottom - r.innerHeight) <= 2,
     '首页空态：主内容区撑满剩余高度，首次上手卡片完整可见，状态栏贴底', r);
+  r = await ev(`(function(){
+    var card=document.getElementById('introCard'), c=card.getBoundingClientRect(), cs=getComputedStyle(card), ks=getComputedStyle(card.querySelector('.empty-kicker'));
+    var b=getComputedStyle(card.querySelector('.btn.primary'));
+    return {width:c.width,radius:parseFloat(cs.borderRadius),kicker:ks.color,primaryBg:b.backgroundColor,primaryColor:b.color,docScroll:document.documentElement.scrollWidth,innerWidth:innerWidth};
+  })()`);
+  ok(r.width >= 600 && r.radius >= 14 && r.kicker === 'rgb(255, 201, 60)' && r.primaryBg === 'rgb(255, 201, 60)' && r.primaryColor === 'rgb(26, 19, 0)' && r.docScroll <= r.innerWidth + 1,
+    'P3 首页空态：约 600px 舞台卡、品牌黄 kicker/主按钮、圆角 14', r);
   const trainingSeed = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source:
     "localStorage.removeItem('xcpciovp.records.v2'); localStorage.setItem('xcpciovp.training.v2', JSON.stringify({schema:2,contestKey:'resume-key',contestLabel:'恢复测试',mode:'3h',elapsedMs:3600000,wasPlaying:false,savedAt:Date.now(),source:{kind:'demo',input:'fixtures/icpc_50th_nanjing'}}));"
   });
@@ -51,6 +58,11 @@ async function main() {
   })()`);
   ok(!r.cardHidden && r.wrapH > 300 && r.cardTop >= r.wrapTop - 1 && r.cardBottom <= r.wrapBottom + 1 && Math.abs(r.statusBottom - r.innerHeight) <= 2,
     '恢复训练空态：主内容区撑满、继续/放弃卡片完整可见、状态栏贴底', r);
+  r = await ev(`(function(){
+    var card=document.getElementById('resumeCard'), c=card.getBoundingClientRect(), cs=getComputedStyle(card), ks=getComputedStyle(card.querySelector('.resume-kicker'));
+    return {width:c.width,radius:parseFloat(cs.borderRadius),kicker:ks.color};
+  })()`);
+  ok(r.width >= 600 && r.radius >= 14 && r.kicker === 'rgb(245, 196, 81)', 'P3 恢复训练空态：同一舞台卡语言 + amber 识别', r);
   await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: trainingSeed.identifier });
   await ev(`localStorage.removeItem('xcpciovp.training.v2'); localStorage.removeItem('xcpciovp.records.v2');`);
   await bench.navigate(cdp, origin + BASE + '&t=3600', true, 60000);
@@ -174,6 +186,13 @@ async function main() {
   await sleep(80);
   r = await ev(`({open:!document.getElementById('drawer').hidden,title:document.getElementById('drawerTitle').textContent})`);
   ok(r.open && r.title === '我的队伍', '待办「设置我的队伍」打开我的队伍抽屉', r);
+  r = await ev(`(function(){
+    var d=document.getElementById('drawer'), h=d.querySelector('.drawer-head');
+    return {drawerRadius:parseFloat(getComputedStyle(d).borderTopLeftRadius),headH:h.getBoundingClientRect().height,
+      bg:getComputedStyle(d).backgroundColor};
+  })()`);
+  ok(r.drawerRadius >= 14 && r.headH >= 54 && r.headH <= 58 && r.bg === 'rgb(17, 27, 39)',
+    'P3 抽屉：surface-raised + 14px 圆角、56px 头部', r);
   await ev(`document.getElementById('myCreate').click()`);
   await sleep(100);
   r = await ev(`(function(){
@@ -214,6 +233,13 @@ async function main() {
   await sleep(60);
   r = await ev(`({open:!document.getElementById('recordOverlay').hidden})`);
   ok(r.open, '训练条「记录提交」一步打开记录弹窗', r);
+  r = await ev(`(function(){
+    var m=document.querySelector('#recordOverlay .modal'), h=m.querySelector('.modal-head');
+    return {radius:parseFloat(getComputedStyle(m).borderRadius),headH:h.getBoundingClientRect().height,
+      bg:getComputedStyle(m).backgroundColor};
+  })()`);
+  ok(r.radius >= 14 && r.headH >= 54 && r.headH <= 58 && r.bg === 'rgb(17, 27, 39)',
+    'P3 记录弹窗：surface-raised + 14px 圆角、56px 头部', r);
   await ev(`document.getElementById('btnRecordSave').click()`);
   await sleep(60);
   r = await ev(`(function(){
@@ -258,6 +284,13 @@ async function main() {
   })()`);
   ok(r.drawerHidden && !r.railHidden && r.drawerNoticeHidden && r.action && r.label === '撤销',
     '抽屉关闭后同一撤销仍显示在页面流内 rail，不遮挡榜行', r);
+  r = await ev(`(function(){
+    var n=document.querySelector('#noticeRail .notice'), icon=n.querySelector('.notice-icon'), a=n.querySelector('.notice-action');
+    return {left:getComputedStyle(n).borderLeftWidth,iconRadius:parseFloat(getComputedStyle(icon).borderRadius),
+      iconBg:getComputedStyle(icon).backgroundColor,actionBorder:getComputedStyle(a).borderColor,actionColor:getComputedStyle(a).color};
+  })()`);
+  ok(r.left === '3px' && r.iconRadius >= 50 && r.iconBg !== 'rgba(0, 0, 0, 0)' && r.actionBorder === 'rgb(255, 201, 60)' && r.actionColor === 'rgb(255, 201, 60)',
+    'P3 通知：细长状态条、小圆底图标、品牌黄描边动作', r);
   await ev(`document.querySelector('#noticeRail .notice-action').click()`);
   await sleep(120);
   r = await ev(`(function(){
@@ -349,6 +382,33 @@ async function main() {
   ok(/总过题/.test(r.text) && /总罚时/.test(r.text) && /仅参考，不参与排名/.test(r.text) && /我的名次/.test(r.text),
     '复盘展示总计/3小时折算参考/我的名次变化', r.text.slice(0, 300));
   ok(r.team === '我' && r.toggle === '收起' && r.aria === 'true', '结束后我的训练条仍显示我，复盘展开态 aria 同步', r);
+  r = await ev(`(function(){
+    var kpis=[].slice.call(document.querySelectorAll('#recapBody .recap-kpi'));
+    var tops=kpis.map(function(el){return Math.round(el.getBoundingClientRect().top*10)/10;});
+    var uniq=tops.filter(function(v,i){return tops.indexOf(v)===i;});
+    var bar=document.querySelector('#recapBody .recap-compose-bar');
+    return {count:kpis.length,tops:tops,uniq:uniq,bar:!!bar,role:bar&&bar.getAttribute('role'),aria:bar&&bar.getAttribute('aria-label'),
+      segs:document.querySelectorAll('#recapBody .recap-compose-seg').length,
+      docScroll:document.documentElement.scrollWidth,innerWidth:innerWidth,
+      bodyOverflow:document.getElementById('recapBody').scrollHeight>document.getElementById('recapBody').clientHeight};
+  })()`);
+  ok(r.count === 4 && r.uniq.length === 1 && r.bar && r.role === 'img' && /过题用时/.test(r.aria) && /失败罚时/.test(r.aria) && r.segs === 2,
+    'P3 1440：复盘 4 张 KPI 一排，罚时构成条可访问', r);
+  await bench.setViewport(cdp, 926, 768, 1);
+  await sleep(160);
+  await bench.settleFrames(cdp);
+  r = await ev(`(function(){
+    var kpis=[].slice.call(document.querySelectorAll('#recapBody .recap-kpi'));
+    var tops=kpis.map(function(el){return Math.round(el.getBoundingClientRect().top*10)/10;});
+    var uniq=tops.filter(function(v,i){return tops.indexOf(v)===i;});
+    var rc=document.getElementById('recap').getBoundingClientRect(), bb=document.getElementById('boardWrap').getBoundingClientRect();
+    return {count:kpis.length,uniq:uniq,docScroll:document.documentElement.scrollWidth,innerWidth:innerWidth,noOverlap:rc.bottom<=bb.top+1,boardHeight:bb.height};
+  })()`);
+  ok(r.count === 4 && r.uniq.length === 2 && r.docScroll <= r.innerWidth + 1 && r.noOverlap && r.boardHeight > 80,
+    'P3 926：复盘 KPI 两列、页面不横向溢出且不遮主榜', r);
+  await bench.setViewport(cdp, 1440, 900, 1);
+  await sleep(160);
+  await bench.settleFrames(cdp);
   await ev(`document.getElementById('recapToggle').click()`);
   await sleep(60);
   r = await ev(`(function(){return {recapHidden:document.getElementById('recap').hidden,bodyHidden:document.getElementById('recapBody').hidden,
@@ -368,6 +428,26 @@ async function main() {
     return {open:d.open,summary:s.textContent,modalNoticeHidden:document.querySelector('#dataOverlay .modal-notice').hidden};
   })()`);
   ok(r.open === false && r.summary === '未关联', '数据源弹窗 QOJ 关联默认折叠，摘要为未关联', r);
+  r = await ev(`(function(){
+    var m=document.querySelector('#dataOverlay .modal'), h=m.querySelector('.modal-head'), f=document.getElementById('dataUrl');
+    return {radius:parseFloat(getComputedStyle(m).borderRadius),headH:h.getBoundingClientRect().height,
+      fieldH:f.getBoundingClientRect().height,fieldBg:getComputedStyle(f).backgroundColor};
+  })()`);
+  ok(r.radius >= 14 && r.headH >= 54 && r.headH <= 58 && r.fieldH >= 34 && r.fieldH <= 38 && r.fieldBg === 'rgb(7, 11, 16)',
+    'P3 数据源弹窗：头部 56px、字段深底 36px', r);
+  await ev(`document.querySelector('#dataOverlay .icon-btn').click()`);
+  await sleep(80);
+  await ev(`document.getElementById('btnHelp').click()`);
+  await sleep(80);
+  await ev(`document.querySelector('.help-more > summary').click()`);
+  await sleep(100);
+  r = await ev(`(function(){
+    var h=document.getElementById('helpOverlay'), box=document.querySelector('.tc-box'), curve=document.querySelector('#tcSvg .tc-curve');
+    return {open:!h.hidden,details:document.querySelector('.help-more').open,boxRadius:box?parseFloat(getComputedStyle(box).borderRadius):0,
+      curve:!!curve,stroke:curve?getComputedStyle(curve).stroke:''};
+  })()`);
+  ok(r.open && r.details && r.boxRadius >= 10 && r.curve && r.stroke === 'rgb(102, 184, 255)',
+    'P3 帮助：规则展开、曲线容器与 accent 曲线统一', r);
   await noError('结束后复盘/数据源');
   console.log(failed ? ('\n失败 ' + failed + ' 项') : '\n全部通过 ✓');
 }

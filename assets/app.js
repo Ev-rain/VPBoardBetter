@@ -1975,18 +1975,28 @@ function updateStatus() {
 
   function recapHtml(value, mode) {
     if (!value || value.empty) return '<div class="recap-empty">本场还没有提交数据</div>';
-    var h = '<div class="recap-stats">' +
-      '<div><span>总过题</span><b>' + value.totalSolved + '</b></div>' +
-      '<div><span>总罚时</span><b>' + value.totalPenalty + '</b> 分钟</div>' +
-      '<div><span>过题用时</span><b>' + value.acMinutes + '</b> 分钟</div>' +
-      '<div><span>计入罚时的失败罚时</span><b>' + value.failedPenalty + '</b> 分钟</div>' +
-      '<div><span>AC 格失败</span><b>' + value.acFailedCount + '</b> 次</div>' +
-      '<div><span>CE</span><b>' + value.ceCount + '</b> 次</div>' +
+    var h = '<div class="recap-kpis">' +
+      '<div class="recap-kpi"><span>总过题</span><b>' + value.totalSolved + '</b><em>题</em></div>' +
+      '<div class="recap-kpi"><span>总罚时</span><b>' + value.totalPenalty + '</b><em>分钟</em></div>' +
+      '<div class="recap-kpi"><span>过题用时</span><b>' + value.acMinutes + '</b><em>分钟</em></div>' +
+      '<div class="recap-kpi"><span>失败罚时</span><b>' + value.failedPenalty + '</b><em>分钟</em></div>' +
       '</div>';
-    h += '<div class="recap-compose">罚时构成：过题用时 <b>' + value.acMinutes + '</b> + 计入罚时的失败罚时（仅过题格失败）<b>' +
-      value.failedPenalty + '</b> = 总罚时 <b>' + value.totalPenalty + '</b> 分钟。AC 格失败 <b>' + value.acFailedCount +
-      '</b> 次；未过题格失败另有 <b>' + (value.failedCount - value.acFailedCount) +
-      '</b> 次，只展示、不计罚时。编译错误 CE <b>' + value.ceCount + '</b> 次：不计罚时、不占格。</div>';
+    h += '<div class="recap-minor">' +
+      '<span>AC 格失败 <b>' + value.acFailedCount + '</b> 次</span>' +
+      '<span>未过题格另有 <b>' + (value.failedCount - value.acFailedCount) + '</b> 次失败（不计罚时）</span>' +
+      '<span>CE <b>' + value.ceCount + '</b> 次</span>' +
+      '</div>';
+    var denom = value.totalPenalty > 0 ? value.totalPenalty : 1;
+    var acPct = Math.max(0, Math.min(100, value.acMinutes / denom * 100));
+    var failPct = Math.max(0, Math.min(100, value.failedPenalty / denom * 100));
+    if (acPct + failPct > 100) { var sum = acPct + failPct; acPct = acPct / sum * 100; failPct = 100 - acPct; }
+    var barLabel = '罚时构成：过题用时 ' + value.acMinutes + ' 分钟，计入罚时的失败罚时 ' + value.failedPenalty + ' 分钟';
+    h += '<div class="recap-compose-bar" role="img" aria-label="' + barLabel + '">' +
+      '<span class="recap-compose-seg ac" style="width:' + acPct.toFixed(2) + '%"></span>' +
+      '<span class="recap-compose-seg fail" style="width:' + failPct.toFixed(2) + '%"></span>' +
+      '</div>';
+    h += '<div class="recap-compose">过题用时 <b>' + value.acMinutes + '</b> 分钟 + 计入罚时的失败罚时 <b>' +
+      value.failedPenalty + '</b> 分钟 = 总罚时 <b>' + value.totalPenalty + '</b> 分钟。</div>';
     h += '<table class="recap-table"><thead><tr><th>题</th><th>首次 AC</th><th>该题失败</th><th>CE</th><th>过题队数</th></tr></thead><tbody>';
     value.problems.forEach(function (p) {
       h += '<tr><td>' + esc(p.label) + '</td><td>' + (p.firstAcAtMs == null ? '—' : esc(VP.fmtClock(p.firstAcAtMs))) +

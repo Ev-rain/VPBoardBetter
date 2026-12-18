@@ -422,6 +422,11 @@ let recapHtml = stub('#recapBody').innerHTML;
 ok(recapHtml.indexOf('总过题') >= 0 && recapHtml.indexOf('总罚时') >= 0 && recapHtml.indexOf('过题用时') >= 0 &&
   recapHtml.indexOf('仅参考，不参与排名') >= 0 && recapHtml.indexOf('最慢的首次 AC') >= 0 &&
   recapHtml.indexOf('未设置我的队伍') >= 0, '集成：复盘覆盖罚时构成、逐题、最慢首次 AC、三小时参考与未设队伍');
+ok((recapHtml.match(/class="recap-kpi"/g) || []).length === 4, '集成：复盘有 4 张 KPI 小卡');
+ok(recapHtml.indexOf('class="recap-compose-bar"') >= 0 && recapHtml.indexOf('role="img"') >= 0 &&
+  /aria-label="罚时构成/.test(recapHtml) && /过题用时/.test(recapHtml) && /失败罚时/.test(recapHtml) &&
+  recapHtml.indexOf('recap-compose-seg ac') >= 0 && recapHtml.indexOf('recap-compose-seg fail') >= 0 &&
+  recapHtml.indexOf('NaN') < 0 && recapHtml.indexOf('undefined') < 0, '集成：复盘有可访问的罚时构成堆叠条');
 ok(stub('#recapRange').textContent === '全部队伍', '集成：复盘标题旁标注全部队伍');
 ok(stub('#recapToggle').getAttribute('aria-expanded') === 'true' && stub('#recapToggle').textContent === '收起', '集成：复盘展开时按钮文案/aria 正确');
 S.recapOpen = false;
