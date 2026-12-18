@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Mandatory = $true)][string]$Target,
     [switch]$Clean
 )
@@ -22,6 +22,7 @@ $runtime = @(
     'Microsoft.Web.WebView2.Core.dll',
     'Microsoft.Web.WebView2.WinForms.dll',
     'WebView2Loader.dll',
+    'runtime',
     'tools\stop-server.ps1',
     'tools\hide-edge-window.ps1',
     'tools\kill-qoj-browser.ps1',
@@ -47,9 +48,10 @@ foreach ($item in $runtime) {
 }
 
 if ($Clean) {
-    $devOnly = @('docs', 'tools\build-exe.ps1', 'tools\collect.js', 'tools\launcher',
+    $devOnly = @('docs', 'package.json', 'tools\build-exe.ps1', 'tools\collect.js', 'tools\launcher',
                  'tools\test-core.js', 'tools\test-curve.js', 'tools\test-ui.js',
-                 'tools\test-app.js', 'tools\test-data.js', 'tools\sync-deploy.ps1')
+                 'tools\test-app.js', 'tools\test-data.js', 'tools\test-records.js',
+                 'tools\test-static.js', 'tools\test-all.js', 'tools\sync-deploy.ps1')
     foreach ($item in $devOnly) {
         $path = Join-Path $Target $item
         if (Test-Path $path) { Remove-Item -Path $path -Recurse -Force }

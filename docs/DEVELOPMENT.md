@@ -9,6 +9,7 @@ index.html            单页应用入口（零依赖，可直接双击）
 assets/style.css      样式
 assets/balloon.svg    图标（favicon / 任务栏 / 顶栏共用）
 assets/core.js        数据归一化、时间轴缩放、排名计算（UMD，可单独测试）
+assets/records.js     比赛内容身份、严格手动分钟解析、旧记录迁移、QOJ 判定分类（UMD，可单独测试）
 assets/data.js        在线 / 本地 / 示例数据加载
 assets/qoj.js         QOJ 客户端（走本地服务）
 assets/app.js         界面、播放时钟、渲染、抽屉、弹窗
@@ -157,3 +158,13 @@ node tools/test-curve.js       # 帮助里的时间曲线（Node + 最小 DOM �
 node tools/test-ui.js          # 页面结构与服务接口（`?host=1`、`/api/health`、旧 `/api/frame/*` 应 404）
 node --check assets/app.js     # 语法
 ```
+
+## 2.0.0 工程落地说明
+
+- `assets/records.js` 是不访问 DOM 的 UMD 小模块：用归一化比赛数据的语义字段生成 `c2:<sha256 前 16 字节>` 身份；手动录入只接受整数分钟并校验赛时；旧 `xcpciovp.my.v1` 的正确自建队记录按在线来源尝试迁移，旧本地泛名记录和旧真实队记录不猜。`VP.parseTimeToMs` 保留仅供旧调用/测试，不再用于手动表单。
+- 新存储键为 `xcpciovp.records.v2`（按 contestKey 分开的我的队伍和 runs）、`xcpciovp.training.v2`（未完成会话）和 `xcpciovp.qojPending.v2`（待查提交）。旧 v1 键不删除，旧程序仍可回退使用。个人记录走 v2 后不再用 `state.source` 当身份。
+- 训练会话由 `currentTraining()` 在播放中每约 5 秒、暂停、隐藏、关窗时写入；停机不补时，重开只提示继续，不自动播放。`keepStoredTraining` 用于继续加载失败/身份不一致时保留原会话。
+- `VP.computeStandings` 在封榜时只隐藏非 manual 的对手新结果；自己手动/QOJ 记录可见但不提前占一血。这是本轮唯一触及核心排名计算的条件，独立回归在 `tools/test-records.js` 的“封榜期自己的记录”。
+- QOJ 待查任务用 `qojJobs` 列表和单个调度句柄管理，服务端 `runQojExclusive` 串行所有共享 Edge 页面操作；`resumeSession` 才在第一次真正使用时注入并核实 cookie。提交意图先落盘但**不保存源代码**，拿不到编号只标人工核对，不自动重交；入榜按 submissionId 幂等。
+- 入口、手动时间文案、QOJ 状态、帮助均以本版为准；`node tools/test-all.js` 逐组执行并透传退出码。新增 fixture 场景在 `tools/test-records.js`，静态结构检查在 `tools/test-static.js`。
+- 宿主优先找 `runtime\node\node.exe`，检查 Node 主版本 ≥ 18；发行包应携带受维护的 LTS 运行时及其许可证。源码仓库不存二进制运行时，发布打包这一步仍需在发布流程中完成。

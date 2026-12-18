@@ -49,7 +49,7 @@
       <div class="clock-sub" id="clockSub">/ 00:00:00</div>
     </div>
 
-    <div class="timeline" id="timeline">
+    <div class="timeline" id="timeline" role="slider" aria-label="回放进度" aria-valuemin="0" tabindex="0">
       <div class="track">
         <div class="freeze-zone" id="freezeZone" hidden></div>
         <div class="fill" id="timelineFill"></div>
@@ -60,8 +60,8 @@
 
     <div class="ctrl-right">
       <div class="seg" id="modeSeg" title="切换 VP 时长">
-        <button data-mode="full">完整时长</button>
-        <button data-mode="3h" class="on">3 小时</button>
+        <button data-mode="full" title="完整时长（原速复盘）">完整（原速）</button>
+        <button data-mode="3h" class="on" title="3 小时（压缩，抗压训练）">3 小时（压缩）</button>
       </div>
       <button class="btn ghost" id="btnEditorial" hidden>查看题解</button>
       <span class="badge badge-freeze" id="freezeBadge" hidden>封榜中</span>
@@ -90,7 +90,17 @@
       <tbody id="boardBody"></tbody>
     </table>
     <div class="empty" id="emptyState">
-      <div class="empty-card">
+      <div class="resume-card" id="resumeCard" hidden>
+        <div class="resume-kicker">上次训练尚未结束</div>
+        <h2 id="resumeTitle">继续训练</h2>
+        <p id="resumeDetail"></p>
+        <div class="empty-actions">
+          <button class="btn primary" id="resumeContinue">继续</button>
+          <button class="btn ghost" id="resumeDiscard">放弃并清除进度</button>
+        </div>
+        <div class="empty-hint" id="resumeHint"></div>
+      </div>
+      <div class="empty-card" id="introCard">
         <div class="empty-kicker">VP BOARD BETTER</div>
         <h2>虚拟榜单回放</h2>
         <p>用 5 小时原速或 3 小时压缩回放整场比赛，封榜时间同步缩放。</p>
@@ -174,6 +184,7 @@
           <input type="file" id="fileInput" multiple accept=".json,application/json" hidden>
         </div>
         <div class="file-list" id="fileList"></div>
+        <div class="load-status" id="loadStatusLocal"></div>
       </section>
     </div>
     <div class="modal-foot">
@@ -190,12 +201,12 @@
       <h2>记录一次提交</h2>
       <button class="icon-btn" data-close title="关闭">✕</button>
     </div>
-    <div class="modal-body">
+      <div class="modal-body">
       <div class="record-time">
-        <span>提交时间</span>
-        <input id="recordTime" type="text" inputmode="numeric" placeholder="mm:ss">
-        <button class="btn tiny ghost" id="recordNow">= 当前时间</button>
-        <span style="font-size:11.5px;color:var(--text-mute)">分:秒</span>
+        <span>提交时刻（从开赛算起）</span>
+        <input id="recordTime" type="text" inputmode="numeric" placeholder="例如 150">
+        <button class="btn tiny ghost" id="recordNow">填入当前分钟</button>
+        <span style="font-size:11.5px;color:var(--text-mute)">整数分钟</span>
       </div>
       <div class="record-problems" id="recordProblems"></div>
       <div class="record-verdicts" id="recordVerdicts">
@@ -239,10 +250,6 @@
           <span>代码</span>
           <textarea id="qojCode" spellcheck="false" placeholder="粘贴代码，或把 .cpp 文件拖进来"></textarea>
         </label>
-        <div class="qoj-actions">
-          <button class="btn primary" id="btnQojSubmit">提交到 QOJ</button>
-          <span class="qoj-state" id="qojState"></span>
-        </div>
       </section>
       <section class="tab-panel" data-panel="account" hidden>
         <div class="qoj-account" id="qojAccount"></div>
@@ -253,7 +260,9 @@
         <pre class="qoj-log" id="qojLog"></pre>
       </section>
     </div>
-    <div class="modal-foot">
+    <div class="modal-foot qoj-foot">
+      <span class="qoj-state" id="qojState"></span>
+      <button class="btn primary" id="btnQojSubmit">提交到 QOJ</button>
       <button class="btn ghost" data-close>关闭</button>
     </div>
   </div>
@@ -267,38 +276,41 @@
       <button class="icon-btn" data-close title="关闭">✕</button>
     </div>
     <div class="modal-body help-body">
-      <h3>两种 VP 时长</h3>
+      <h3>一分钟上手</h3>
       <ul>
-        <li><b>完整时长</b>：按比赛原始时长 1:1 回放，封榜时间与原比赛一致。</li>
-        <li><b>3 小时</b>：不是等比例压缩。开场几乎贴着真实时间出题（签到题什么时候过就什么时候亮），越往后出现得越快，整场仍在 3 小时整点收尾；封榜区仍按比例压成 36 分钟。</li>
-        <li><b>进度按现实时间走</b>：窗口最小化、被遮挡或切到后台时照样计时，所以 3 小时模式从按下播放到收尾正好 3 小时现实时间；手动暂停的时间不计。</li>
-      </ul>
-      <div class="tc-box">
-        <svg id="tcSvg" viewBox="0 0 560 190" role="img" aria-label="时间映射曲线"></svg>
-        <p class="tc-tip" id="tcTip"></p>
-      </div>
-      <h3>罚时显示</h3>
-      <ul>
-        <li>表格中的过题时间和总罚时始终是<b>原比赛数据</b>；3 小时模式下鼠标悬停在格子上可以看到压缩后的时间。</li>
-        <li>编译错误（CE）不计罚时、也不占格子：自己记录时可以选「编译错误 CE」，QOJ 判 CE 也只记提交、不加罚时。</li>
-        <li>你自己手动记录的提交按榜单时钟计时。</li>
-      </ul>
-      <h3>ICPC 赛制规则</h3>
-      <ul>
-        <li>名次先比<b>过题数</b>，再比<b>罚时</b>（越少越好），最后比<b>最后一道题的通过时间</b>（越早越好）。</li>
-        <li>罚时 = 每道通过题的比赛用时之和 + 20 分钟 × 这道题通过前的失败次数；<b>编译错误（CE）不计罚时</b>。</li>
-        <li><b>封榜</b>：比赛最后 1 小时不再更新榜单，只显示封榜时的状态；本工具的封榜区也按比例压缩（5 小时比赛封 36 分钟）。</li>
-        <li><b>奖牌</b>：按正式队伍的名次发金 / 银 / 铜，打星队（unofficial）参与排名但不拿奖牌。</li>
-        <li><b>一血</b>：每道题第一支通过的队伍，格子上有虚线内框。</li>
-        <li>「我的队伍」与 QOJ 交题的用法见顶部「我的队伍」按钮，以及「数据源」弹窗里的 QOJ 比赛一行。</li>
+        <li><b>加载榜单</b>：默认是 <b>3 小时（压缩）</b>，也可以在原速复盘时切到 <b>完整时长（原速）</b>。</li>
+        <li><b>记录自己的成绩</b>：在「我的队伍」创建独立训练者。手动记录填从开赛算起的<b>整数分钟</b>；也可以通过 QOJ 提交自动记录。</li>
+        <li><b>开始与恢复</b>：按播放开始。中途关窗或刷新后可选「继续 / 重新开始」；继续不会自动播放，停机时间不计入。</li>
       </ul>
       <h3>快捷键</h3>
       <ul class="keys">
         <li><kbd>空格</kbd> 播放 / 暂停</li>
         <li><kbd>←</kbd> <kbd>→</kbd> 后退 / 前进 1 分钟（Shift 为 5 分钟）</li>
+        <li><kbd>Home</kbd> / <kbd>End</kbd> 回到开头 / 终点</li>
         <li><kbd>/</kbd> 聚焦搜索框</li>
+        <li><kbd>Esc</kbd> 关闭弹窗 / 抽屉</li>
       </ul>
-      <p class="muted">比赛结束后，控制条右侧会出现「查看题解」，点开是 QOJ 上这场的题解（优先中文）。</p>
+      <details class="help-more">
+        <summary>规则与显示口径</summary>
+        <h3>两种 VP 时长</h3>
+        <ul>
+          <li><b>完整时长（原速）</b>：按比赛原始时长 1:1 回放，封榜时间与原比赛一致。</li>
+          <li><b>3 小时（压缩）</b>：不是等比例压缩。开场接近真实速度，越往后越快，累计播放满 3 小时收尾；5 小时比赛的封榜区压成 36 分钟。</li>
+          <li><b>计时</b>：窗口最小化、被遮挡或切到后台仍按现实时间走；手动暂停期间不计时。</li>
+        </ul>
+        <div class="tc-box">
+          <svg id="tcSvg" viewBox="0 0 560 190" role="img" aria-label="时间映射曲线"></svg>
+          <p class="tc-tip" id="tcTip"></p>
+        </div>
+        <h3>罚时与封榜</h3>
+        <ul>
+          <li>表格内始终显示原比赛的通过时间与罚时；3 小时模式下悬停格子可看当前时间轴的显示时刻和折算罚时。</li>
+          <li>手动记录按你当前模式的<b>榜单时钟</b>计时，填整数分钟；QOJ 自动记录保留提交时刻的秒，但罚时仍按分钟计。</li>
+          <li>封榜期间对手的新结果显示 <b>?</b>；<b>你自己的手动 / QOJ 记录始终可见</b>，方便继续训练。</li>
+          <li>名次依次比较过题数、罚时、最后过题时间；罚时为通过题用时之和加每次失败 20 分钟。CE 不计罚时、不占格子。</li>
+        </ul>
+        <p class="muted">比赛结束后，控制条右侧会出现「查看题解」，用默认浏览器打开 QOJ 上的题解（优先中文）。</p>
+      </details>
       <p class="muted" id="appVersion">版本 —</p>
     </div>
     <div class="modal-foot"><button class="btn primary" data-close>知道了</button></div>
@@ -316,6 +328,7 @@
 <div class="toasts" id="toasts"></div>
 
 <script src="assets/core.js"></script>
+<script src="assets/records.js"></script>
 <script src="assets/data.js"></script>
 <script src="assets/qoj.js"></script>
 <script src="assets/app.js"></script>

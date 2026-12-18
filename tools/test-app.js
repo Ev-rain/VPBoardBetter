@@ -74,7 +74,7 @@ ctx.performance = performance;
 /* rAF 只负责重绘：测试里用空实现，手动调用 _tick 驱动 */
 window.requestAnimationFrame = function () { return 0; };
 
-for (const f of ['assets/core.js', 'assets/app.js']) {
+for (const f of ['assets/core.js', 'assets/records.js', 'assets/app.js']) {
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 }
 

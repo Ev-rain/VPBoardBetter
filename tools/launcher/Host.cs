@@ -49,8 +49,9 @@ static class Host
     static readonly string LogPath = Path.Combine(Root, "_host.log");
     static readonly string StatePath = Path.Combine(Root, "_window.json");
 
-    static Process _server;
-    static System.Threading.Mutex _single;
+        static Process _server;
+        static System.Threading.Mutex _single;
+        static string StartupProblem = "";
     public static bool Fallback;
 
     static readonly object LogLock = new object();
@@ -163,6 +164,11 @@ static class Host
 
     static string FindNode()
     {
+        /* 发行包自带的运行时优先，用户无需另装 Node。 */
+        foreach (string bundled in new string[] {
+            Path.Combine(Root, "runtime", "node", "node.exe"),
+            Path.Combine(Root, "node.exe") })
+            if (File.Exists(bundled)) return bundled;
         string path = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (string dir in path.Split(';'))
         {
@@ -177,10 +183,43 @@ static class Host
         return null;
     }
 
+    static bool NodeSupported(string node)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(node, "--version");
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            using (var p = Process.Start(psi))
+            {
+                if (p == null) return false;
+                string output = p.StandardOutput.ReadLine() ?? "";
+                if (!p.WaitForExit(3000)) { try { p.Kill(); } catch { } return false; }
+                if (p.ExitCode != 0) return false;
+                string majorText = output.Trim().TrimStart('v').Split('.')[0];
+                int major;
+                return int.TryParse(majorText, out major) && major >= 18;
+            }
+        }
+        catch { return false; }
+    }
+
     static Process StartServer()
     {
         string node = FindNode();
-        if (node == null) { Log("找不到 node.exe"); return null; }
+        if (node == null)
+        {
+            StartupProblem = "缺少 Node.js 运行时：请使用包含 runtime 目录的最新发行包，或安装 Node.js 18 以上版本";
+            Log("找不到 node.exe");
+            return null;
+        }
+        if (!NodeSupported(node))
+        {
+            StartupProblem = "Node.js 版本过旧或无法启动：需要 Node.js 18 以上版本";
+            Log("node.exe 版本不满足要求: " + node);
+            return null;
+        }
         try
         {
             var psi = new ProcessStartInfo(node, "server.js");
@@ -922,7 +961,8 @@ static class Host
                 {
                     t.Stop(); t.Dispose();
                     Host.Log("等待服务超时");
-                    if (_splash != null) _splash.SetError("本地服务没有启动（端口 " + PORT + "）");
+                    if (_splash != null) _splash.SetError(String.IsNullOrEmpty(Host.StartupProblem)
+                        ? "本地服务没有启动（端口 " + PORT + "）" : Host.StartupProblem);
                 }
             };
             t.Start();

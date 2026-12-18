@@ -42,6 +42,7 @@
   root.QOJ = {
     get available() { return !!(root.Data && root.Data.serverInfo && root.Data.serverInfo.qoj); },
     status: function () { return get('/status'); },
+    resume: function () { return post('/session/resume', {}, 60000); },
     login: function (username, password) { return post('/login', { username: username, password: password }, 160000); },
     logout: function () { return post('/logout', {}, 30000); },
     problems: function (contestUrl) { return post('/problems', { contest: contestUrl }, 60000); },
@@ -51,7 +52,7 @@
       return get(url, 90000);
     },
     submit: function (payload) { return post('/submit', payload, 120000); },
-    submission: function (id) { return get('/submission?id=' + encodeURIComponent(id)); },
+    submission: function (id) { return get('/submission?id=' + encodeURIComponent(id), 90000); },
     editorial: function (contestUrl) { return get('/editorial?contest=' + encodeURIComponent(contestUrl || ''), 90000); }
   };
 })(window);

@@ -22,8 +22,8 @@ const { execFile } = require('child_process');
 const { URL } = require('url');
 
 const ROOT = __dirname;
-const VERSION = '1.1.1';
-const BUILD = '2026-11-01';
+const VERSION = '2.0.0';
+const BUILD = '2026-12-18';
 const PORT = Number(process.env.PORT || 8787);
 const HOST = '127.0.0.1';
 const PROXY_HOSTS = new Set(['board.xcpcio.com', 'xcpcio.github.io']);
@@ -339,6 +339,15 @@ function serveStatic(req, res, pathname) {
   });
 }
 
+/* qoj-cdp 共用一个 Edge 页面。登录、填表、提交、查询等复合操作必须串行，
+   否则两个请求会把页面导航来导航去，读出别人的结果。队列自身不因一次失败中断。 */
+let qojQueue = Promise.resolve();
+function runQojExclusive(task) {
+  const result = qojQueue.then(task, task);
+  qojQueue = result.catch(function () { });
+  return result;
+}
+
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://' + HOST + ':' + PORT);
   try {
@@ -436,20 +445,33 @@ const server = http.createServer(async (req, res) => {
         try { payload = JSON.parse(raw || '{}'); } catch (e) { payload = {}; }
         if (action === 'login') {
           try {
-            const r = await cdp.login(String(payload.username || '').trim(), String(payload.password || ''));
+            const r = await runQojExclusive(function () {
+              return cdp.login(String(payload.username || '').trim(), String(payload.password || ''));
+            });
             return sendJson(res, 200, { ok: true, user: r.user, log: cdp.log() });
           } catch (e) {
             return sendJson(res, 502, { ok: false, error: e.message, log: cdp.log() });
           }
         }
+        if (action === 'session/resume') {
+          try {
+            const r = await runQojExclusive(function () { return cdp.resumeSession(); });
+            return sendJson(res, 200, Object.assign({ ok: true }, r));
+          } catch (e) {
+            return sendJson(res, 502, { ok: false, error: e.message });
+          }
+        }
         if (action === 'logout') {
-          try { await cdp.logout(); } catch (e) { /* ignore */ }
-          cdp.close();
+          try {
+            await runQojExclusive(async function () {
+              try { await cdp.logout(); } finally { cdp.close(); }
+            });
+          } catch (e) { /* ignore */ }
           return sendJson(res, 200, { ok: true });
         }
         if (action === 'problems') {
           try {
-            const list = await cdp.problems(String(payload.contest || ''));
+            const list = await runQojExclusive(function () { return cdp.problems(String(payload.contest || '')); });
             return sendJson(res, 200, { ok: true, problems: list, log: cdp.log() });
           } catch (e) {
             return sendJson(res, 502, { ok: false, error: e.message, log: cdp.log() });
@@ -457,7 +479,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (action === 'submit') {
           try {
-            const r = await cdp.submit(payload);
+            const r = await runQojExclusive(function () { return cdp.submit(payload); });
             return sendJson(res, 200, { ok: true, submissionId: r.submissionId, log: cdp.log() });
           } catch (e) {
             return sendJson(res, 502, { ok: false, error: e.message, log: cdp.log() });
@@ -467,7 +489,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (action === 'contests') {
         try {
-          const all = await cdp.contests();
+          const all = await runQojExclusive(function () { return cdp.contests(); });
           const q = String(u.searchParams.get('q') || '').trim().toLowerCase();
           const limit = Math.min(200, Math.max(1, Number(u.searchParams.get('limit') || 40) || 40));
           const date = String(u.searchParams.get('date') || '').trim().slice(0, 10);
@@ -495,21 +517,21 @@ const server = http.createServer(async (req, res) => {
       }
       if (action === 'editorial') {
         try {
-          const r = await cdp.editorials(String(u.searchParams.get('contest') || ''));
+          const r = await runQojExclusive(function () { return cdp.editorials(String(u.searchParams.get('contest') || '')); });
           return sendJson(res, 200, { ok: true, contest: r.contest, items: r.items, pick: r.pick, log: cdp.log() });
         } catch (e) {
           return sendJson(res, 502, { ok: false, error: e.message, log: cdp.log() });
         }
       }
       if (action === 'status') {
-        const s = await cdp.status();
+        const s = await runQojExclusive(function () { return cdp.status(); });
         return sendJson(res, 200, Object.assign({ ok: true }, s));
       }
       if (action === 'submission') {
         const id = u.searchParams.get('id');
         if (!id) return sendJson(res, 400, { ok: false, error: '缺少 id' });
         try {
-          const s = await cdp.submission(id);
+          const s = await runQojExclusive(function () { return cdp.submission(id); });
           return sendJson(res, 200, Object.assign({ ok: true }, s));
         } catch (e) {
           return sendJson(res, 502, { ok: false, error: e.message });

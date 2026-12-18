@@ -1,0 +1,9 @@
+{
+  "name": "vp-board-better",
+  "version": "2.0.0",
+  "private": true,
+  "description": "3 小时抗压训练用的 XCPC 榜单回放工具",
+  "scripts": {
+    "test": "node tools/test-all.js"
+  }
+}

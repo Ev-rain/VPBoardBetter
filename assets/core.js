@@ -396,11 +396,13 @@
       for (var j = 0; j < myRuns.length; j++) {
         var m = myRuns[j];
         runs.push({
+          id: m.id || '',
           teamId: m.teamId || myId, p: m.p,
           t: m.t,
           realTs: m.realTs != null ? m.realTs : m.t,
           st: m.st, raw: m.raw || m.st, manual: true,
-          note: m.note || ''
+          note: m.note || '', origin: m.origin || 'manual',
+          submissionId: m.submissionId || ''
         });
       }
       runs.sort(function (a, b) { return a.t - b.t; });
@@ -458,7 +460,8 @@
           if (run.t > elapsed) break;
           /* 编译错误不算罚时，也不占格子：封榜期同样不能因为它冒出一个 ? */
           if (run.st === 'CE') continue;
-          if (frozen && run.t > view.freezeStart) { hidden = true; continue; }
+          /* 封榜隐藏的是对手的新结果；选手自己的手动/QOJ 记录始终可见，否则赛中无法继续记成绩。 */
+          if (frozen && run.t > view.freezeStart && !run.manual) { hidden = true; continue; }
           if (run.st === 'AC') { ac = run; break; }
           if (run.st === 'PD') { pending = true; continue; }
           wrong++;
@@ -469,7 +472,8 @@
           penalty += mins + wrong * penaltyPer;
           if (ac.t > lastAc) lastAc = ac.t;
           var first = firstMap.get(p);
-          if (first == null || ac.t < first) firstMap.set(p, ac.t);
+          /* 封榜期间自己的 AC 可以计入成绩，但不提前揭示“一血”。 */
+          if (!(frozen && ac.t > view.freezeStart && ac.manual) && (first == null || ac.t < first)) firstMap.set(p, ac.t);
           cells[p] = {
             state: 'AC', attempts: wrong, minutes: mins,
             virtualMin: Math.floor(ac.t / 60000), t: ac.t, manual: !!ac.manual

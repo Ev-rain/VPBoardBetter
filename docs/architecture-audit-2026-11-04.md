@@ -1,5 +1,7 @@
 # VPBoardBetter 架构 / 缓存 / 内存审查
 
+> **历史快照**：本文基于 2026-11-04 的 1.1.1 代码，之后已修复其中多项性能与缓存问题；请勿把以下“当前”结论直接当作最新实现。新的工程方案见 [工程方案书（2026-12-18）](engineering-solution-2026-12-18.md)。
+
 - 审查对象：`D:\study\project\XcpcBoard`（v1.1.1，部署副本 `D:\CPR\APP\VPBoardBetter`）
 - 审查范围：`assets/core.js`、`assets/app.js`、`assets/data.js`、`server.js`、`qoj-cdp.js`、`index.html`、`assets/style.css`
 - 方法：逐行读热路径 + Node 基准（359 / 1000 / 2000 / 3000 队合成数据）+ 本机磁盘与缓存文件核对

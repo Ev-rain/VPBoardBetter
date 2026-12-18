@@ -142,7 +142,7 @@ async function launch() {
   proc.on('exit', (code) => {
     dbg('浏览器退出 code=' + code);
     if (edgeProc === proc) edgeProc = null;
-    if (browser && browser.owned) browser = null;
+    if (browser && browser.owned) { browser = null; restored = false; }
   });
   const list = await waitDevtools(25000);
   if (!list) throw new Error('浏览器启动超时（DevTools 端口未就绪）');
@@ -181,16 +181,47 @@ async function connect(depth) {
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   const pending = new Map();
   let seq = 0;
+  function rejectAll(err) {
+    for (const entry of pending.values()) {
+      try { clearTimeout(entry.timer); } catch (e) { }
+      try { entry.reject(err); } catch (e2) { }
+    }
+    pending.clear();
+  }
   ws.onmessage = (ev) => {
     let msg;
     try { msg = JSON.parse(ev.data); } catch (e) { return; }
-    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+    if (msg.id && pending.has(msg.id)) {
+      const entry = pending.get(msg.id);
+      pending.delete(msg.id);
+      clearTimeout(entry.timer);
+      entry.resolve(msg);
+    }
   };
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('DevTools WebSocket 连接失败')); });
-  const send = (method, params) => new Promise((resolve) => {
+  await new Promise((res, rej) => {
+    const openTimer = setTimeout(() => {
+      try { ws.close(); } catch (e) { }
+      rej(new Error('DevTools WebSocket 连接超时'));
+    }, 10000);
+    ws.onopen = () => { clearTimeout(openTimer); res(); };
+    ws.onerror = () => { clearTimeout(openTimer); rej(new Error('DevTools WebSocket 连接失败')); };
+  });
+  ws.onclose = () => {
+    rejectAll(new Error('QOJ 浏览器连接已断开，请重试'));
+    if (browser && browser.ws === ws) browser = null;
+    restored = false;
+  };
+  ws.onerror = () => { rejectAll(new Error('QOJ 浏览器连接错误')); };
+  const send = (method, params, timeoutMs) => new Promise((resolve, reject) => {
     const id = ++seq;
-    pending.set(id, resolve);
-    ws.send(JSON.stringify({ id, method, params: params || {} }));
+    const timer = setTimeout(() => {
+      if (!pending.has(id)) return;
+      pending.delete(id);
+      reject(new Error('QOJ 浏览器操作超时：' + method));
+    }, timeoutMs || 30000);
+    pending.set(id, { resolve, reject, timer });
+    try { ws.send(JSON.stringify({ id, method, params: params || {} })); }
+    catch (e) { pending.delete(id); clearTimeout(timer); reject(e); }
   });
   browser = { ws, send, owned: !!edgeProc };
   await send('Page.enable');
@@ -210,8 +241,8 @@ async function connect(depth) {
     return connect(level + 1);
   }
   if (!restored) {
-    restored = true;
     const injected = await restoreSession();
+    restored = injected;
     if (injected) {
       await send('Page.navigate', { url: ORIGIN + '/login' });
       await ready();
@@ -271,6 +302,7 @@ function killBrowser() {
   try { if (browser && browser.ws) browser.ws.close(); } catch (e) { }
   browser = null;
   edgeProc = null;
+  restored = false;
 }
 
 function killPortListener() {
@@ -972,6 +1004,36 @@ async function status() {
   return { loggedIn: state.loggedIn, user: state.user, url: url, browser: 'running', hasSession: hasSession };
 }
 
+/* 第一次真正使用 QOJ 时才调用：注入已保存 cookie、访问站点并确认登录身份。
+   没有会话或验证失败都返回 authenticated:false，由界面要求正常登录；不靠文件名冒充已登录。 */
+async function resumeSession() {
+  let hasSession = false;
+  try { hasSession = fs.existsSync(SESSION_FILE); } catch (e) { hasSession = false; }
+  if (!hasSession) {
+    return { authenticated: false, user: '', hasSession: false, reason: 'no-session' };
+  }
+  try {
+    await connect();
+    if (!(await isLoggedIn())) {
+      await goto(ORIGIN + '/');
+      if (!(await isLoggedIn())) {
+        state = { loggedIn: false, user: '' };
+        /* 网络/Cloudflare/临时错误页也可能没有 logout 链接；不能据此删掉可能仍有效的 cookie。 */
+        return { authenticated: false, user: '', hasSession: true, reason: 'verification-failed' };
+      }
+    }
+    const href = await profileHref();
+    const user = href ? decodeURIComponent(href.split('/').pop() || '') : (state.user || '');
+    state = { loggedIn: true, user: user };
+    await saveSession();
+    return { authenticated: true, user: user, hasSession: true };
+  } catch (e) {
+    state = { loggedIn: false, user: '' };
+    dbg('恢复会话失败：' + (e.message || e));
+    return { authenticated: false, user: '', hasSession: hasSession, reason: e.message || '恢复失败' };
+  }
+}
+
 function close() {
   try { if (browser && browser.ws) browser.ws.close(); } catch (e) { }
   try { if (edgeProc) edgeProc.kill(); } catch (e) { }
@@ -1009,4 +1071,4 @@ function cleanupStaleProfiles() {
   } catch (e) { }
 }
 
-module.exports = { login, logout, problems, editorials, contests, submit, submission, status, close, log, normalizeLang, verdictOf, connect, evaluate, goto, waitFor };
+module.exports = { login, logout, problems, editorials, contests, submit, submission, status, resumeSession, close, log, normalizeLang, verdictOf, connect, evaluate, goto, waitFor };

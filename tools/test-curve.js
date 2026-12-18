@@ -65,7 +65,7 @@ ctx.setTimeout = window.setTimeout;
 ctx.clearTimeout = window.clearTimeout;
 ctx.URLSearchParams = URLSearchParams;
 
-for (const f of ['assets/core.js', 'assets/app.js']) {
+for (const f of ['assets/core.js', 'assets/records.js', 'assets/app.js']) {
   vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), ctx, { filename: f });
 }
 

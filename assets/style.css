@@ -456,6 +456,7 @@ code {
 
 .board {
   width: 100%;
+  min-width: var(--board-min-width, 0);
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -502,6 +503,10 @@ code {
 .board tbody tr.my-team {
   background: linear-gradient(90deg, rgba(76, 157, 243, 0.16), rgba(76, 157, 243, 0.04));
   box-shadow: inset 3px 0 0 var(--accent);
+}
+.board tbody tr.reference-team {
+  background: linear-gradient(90deg, rgba(227, 179, 65, 0.11), rgba(227, 179, 65, 0.02));
+  box-shadow: inset 3px 0 0 var(--amber);
 }
 .board tbody tr.hidden-row { display: none; }
 
@@ -651,6 +656,19 @@ td.p-cell { padding: 0 2px; }
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
 }
+.resume-card {
+  max-width: 560px;
+  text-align: center;
+  padding: 34px 42px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(29, 43, 50, 0.95), rgba(13, 19, 26, 0.95));
+  border: 1px solid rgba(227, 179, 65, 0.38);
+  box-shadow: var(--shadow);
+}
+.resume-card[hidden] { display: none; }
+.resume-kicker { font-size: 11px; letter-spacing: 2px; color: var(--amber); margin-bottom: 10px; }
+.resume-card h2 { margin: 0 0 12px; font-size: 23px; }
+.resume-card p { margin: 0 0 20px; color: var(--text-dim); line-height: 1.75; font-size: 13.5px; }
 .empty-kicker {
   font-family: var(--mono);
   font-size: 11px;
@@ -1012,10 +1030,11 @@ td.p-cell { padding: 0 2px; }
 .qoj-picker-tip { margin-top: 6px; font-size: 11px; color: var(--text-mute); }
 .qoj-picker-tip.err { color: var(--red); }
 .qoj-row { display: flex; gap: 12px; }
-.qoj-actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .qoj-state { font-size: 12px; color: var(--text-mute); }
 .qoj-state.err { color: var(--red); }
 .qoj-state.ok { color: var(--green); }
+.qoj-foot { align-items: center; }
+.qoj-foot .qoj-state { margin-right: auto; }
 .qoj-log {
   height: 300px;
   overflow: auto;
@@ -1038,6 +1057,9 @@ td.p-cell { padding: 0 2px; }
 
 .help-body h3 { font-size: 13px; margin: 0 0 8px; color: var(--text); }
 .help-body h3:not(:first-child) { margin-top: 20px; }
+.help-more { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-soft); }
+.help-more > summary { cursor: pointer; color: var(--text-dim); font-size: 13px; font-weight: 600; }
+.help-more > summary:hover { color: var(--text); }
 .help-body ul { margin: 0; padding-left: 18px; color: var(--text-dim); font-size: 12.5px; line-height: 1.9; }
 
 .tc-box {
@@ -1137,6 +1159,8 @@ kbd {
   border-radius: 8px;
   font-size: 12px;
 }
+.mt-item.my-run-item,
+.mt-item.pending-job-item { grid-template-columns: 58px 22px 1fr auto auto; gap: 5px; }
 .mt-item .mi-t { font-family: var(--mono); color: var(--text-mute); }
 .mt-item .mi-p { font-family: var(--mono); font-weight: 700; text-align: center; }
 .mt-item .mi-s.ac { color: var(--green); }
