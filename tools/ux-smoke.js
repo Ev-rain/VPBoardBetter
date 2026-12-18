@@ -448,6 +448,42 @@ async function main() {
   })()`);
   ok(r.open && r.details && r.boxRadius >= 10 && r.curve && r.stroke === 'rgb(102, 184, 255)',
     'P3 帮助：规则展开、曲线容器与 accent 曲线统一', r);
+
+  /* —— P4：键盘焦点环与 reduced-motion（只追加）—— */
+  await ev(`document.querySelector('#helpOverlay .icon-btn').click()`);
+  await bench.navigate(cdp, origin + BASE + '&t=3600', true, 60000);
+  await bench.settleFrames(cdp);
+  await sleep(120);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const ringSelectors = ['#btnPlay', '#search', '#timeline', '#myBarRecord', '#btnMyTeam', '#drawer .icon-btn', '#recordOverlay .btn.primary'];
+  const badRings = [];
+  for (const sel of ringSelectors) {
+    const doc = await cdp.send('DOM.getDocument', { depth: 1 });
+    const found = await cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: sel });
+    if (!found.nodeId) { badRings.push({ sel, missing: true }); continue; }
+    await cdp.send('CSS.forcePseudoState', { nodeId: found.nodeId, forcedPseudoClasses: ['focus-visible'] });
+    const ring = await ev(`(function(){var e=document.querySelector(${JSON.stringify(sel)}), c=getComputedStyle(e);return {width:c.outlineWidth,style:c.outlineStyle,color:c.outlineColor,offset:c.outlineOffset};})()`);
+    await cdp.send('CSS.forcePseudoState', { nodeId: found.nodeId, forcedPseudoClasses: [] });
+    if (ring.width !== '2px' || ring.style !== 'solid' || ring.color !== 'rgb(102, 184, 255)') badRings.push({ sel, ring });
+  }
+  ok(badRings.length === 0, 'P4：品牌黄按钮/搜索/时间轴/训练条/抽屉/弹窗按钮均有 2px accent :focus-visible 焦点环', badRings);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await sleep(80);
+  r = await ev(`(function(){
+    VPApp._notify({ kind: 'ok', text: 'reduced-motion probe', key: 'rm-probe' });
+    var tr=document.querySelector('#boardBody tr'); if(tr) tr.classList.add('jump-target');
+    function d(sel){var e=document.querySelector(sel); if(!e) return null; var c=getComputedStyle(e); return {td:c.transitionDuration,an:c.animationName};}
+    var o={btn:d('.btn.primary'),play:d('#btnPlay'),drawer:d('#drawer'),modal:d('#recordOverlay .modal'),notice:d('#noticeRail .notice'),record:d('#myBarRecord'),chk:d('.chk'),jump:d('#boardBody tr.jump-target')};
+    if(tr) tr.classList.remove('jump-target'); VPApp._noticeCenter.clear(); VPApp._renderNotices();
+    return o;
+  })()`);
+  const isOff = v => !!v && (v.td === '0s' || parseFloat(v.td) === 0);
+  ok(isOff(r.btn) && isOff(r.play) && isOff(r.drawer) && isOff(r.record) && isOff(r.chk) && isOff(r.jump) &&
+    r.modal && r.modal.an === 'none' && r.notice && r.notice.an === 'none' && isOff(r.notice),
+    'P4：prefers-reduced-motion 下按钮/训练条/筛选/弹窗/通知/跳行均无过渡动画', r);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  await sleep(60);
   await noError('结束后复盘/数据源');
   console.log(failed ? ('\n失败 ' + failed + ' 项') : '\n全部通过 ✓');
 }

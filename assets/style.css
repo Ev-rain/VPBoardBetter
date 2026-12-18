@@ -1573,7 +1573,14 @@ button:focus-visible, a[href]:focus-visible, input:focus-visible, select:focus-v
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .modal, .drawer, .notice, .play-btn, .btn, .dropzone, .board tbody tr.jump-target {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .modal, .drawer, .notice, .play-btn, .btn, .dropzone, .board tbody tr.jump-target,
+  .mybar-record, .mybar-todo, .mybar-toggle, .notice-action, .chk {
     animation: none !important;
     transition: none !important;
   }

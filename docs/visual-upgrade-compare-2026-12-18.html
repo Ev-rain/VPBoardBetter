@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VP Board Better · 视觉升级改前/改后并排</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 32px; background: #070b10; color: #f1f5fa; font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { color: #b4c4d4; line-height: 1.7; margin: 0 0 24px; }
+  h2 { font-size: 15px; margin: 32px 0 10px; color: #ffc93c; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  figure { margin: 0; background: #0c131c; border: 1px solid #2a3c50; border-radius: 12px; overflow: hidden; }
+  figcaption { padding: 8px 11px; font-size: 12px; color: #b4c4d4; border-bottom: 1px solid #1b2938; }
+  img { display: block; width: 100%; height: auto; }
+  small { color: #8b9eb0; }
+  @media (max-width: 900px) { .pair { grid-template-columns: 1fr; } body { padding: 16px; } }
+</style>
+</head>
+<body>
+<h1>VP Board Better · 视觉升级改前 / 改后并排</h1>
+<p>方向 A「赛场转播控制台（Broadcast Yellow）」。改前为 <code>docs/visual-upgrade-before-2026-12-18/</code>，改后为 <code>docs/visual-upgrade-after-2026-12-18/</code>；每张截图都用临时 profile 的真实使用态 seed。图片均来自本机 headless Edge，无远程资源。</p>
+
+<h2>训练中主榜 + 我的训练条（1440×900）</h2>
+<div class="pair">
+  <figure><figcaption>改前：636c541</figcaption><img src="visual-upgrade-before-2026-12-18/1440x900-z100-mid-my.png" alt="改前训练中主榜"></figure>
+  <figure><figcaption>改后：P4 最终</figcaption><img src="visual-upgrade-after-2026-12-18/1440x900-z100-mid-my.png" alt="改后训练中主榜"></figure>
+</div>
+
+<h2>已结束复盘（1440×900）</h2>
+<div class="pair">
+  <figure><figcaption>改前：636c541</figcaption><img src="visual-upgrade-before-2026-12-18/1440x900-z100-finished.png" alt="改前已结束复盘"></figure>
+  <figure><figcaption>改后：4 KPI + 罚时构成条 + 紧凑逐题表</figcaption><img src="visual-upgrade-after-2026-12-18/1440x900-z100-finished.png" alt="改后已结束复盘"></figure>
+</div>
+
+<h2>我的队伍抽屉（1440×900）</h2>
+<div class="pair">
+  <figure><figcaption>改前：636c541</figcaption><img src="visual-upgrade-before-2026-12-18/1440x900-z100-my.png" alt="改前我的队伍抽屉"></figure>
+  <figure><figcaption>改后：统一 surface / 56px header / 品牌黄主操作</figcaption><img src="visual-upgrade-after-2026-12-18/1440x900-z100-my.png" alt="改后我的队伍抽屉"></figure>
+</div>
+
+<h2>舞台空态（1440×900）</h2>
+<div class="pair">
+  <figure><figcaption>改前：636c541</figcaption><img src="visual-upgrade-before-2026-12-18/1440x900-z100-intro.png" alt="改前空态"></figure>
+  <figure><figcaption>改后：620px 舞台卡 + 品牌黄线 / 主按钮</figcaption><img src="visual-upgrade-after-2026-12-18/1440x900-z100-intro.png" alt="改后空态"></figure>
+</div>
+
+<h2>926×768 训练中主榜</h2>
+<div class="pair">
+  <figure><figcaption>改前：636c541</figcaption><img src="visual-upgrade-before-2026-12-18/926x768-z100-mid-my.png" alt="改前 926 宽度主榜"></figure>
+  <figure><figcaption>改后：控制台单行、横向滚动仅限榜内</figcaption><img src="visual-upgrade-after-2026-12-18/926x768-z100-mid-my.png" alt="改后 926 宽度主榜"></figure>
+</div>
+
+<p><small>完整状态矩阵与 stateProof、对比度、性能记录见 <code>docs/visual-upgrade-after-2026-12-18/README.md</code> 与 <code>screenshots.json</code>。</small></p>
+</body>
+</html>
