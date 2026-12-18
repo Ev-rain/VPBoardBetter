@@ -505,7 +505,10 @@ async function benchmarkDataset(cdp, serverPort, info, label, opts) {
     mode: '3h', viewport: BENCH_VIEWPORT, dpr: 1, warmupRuns: warmup, measuredRuns: measured,
     params: info.params || null, actions: {}
   };
-  for (const action of ACTIONS) {
+  /* 用户裁决（2026-12-18）：3000 队不会真实参加一场比赛，事件重绘压力测试不具代表性，
+     不默认运行；即使显式 --with-large，也只保留加载/切换/搜索/滚动/抽屉这些代理指标。 */
+  const actions = label === '3000' ? ACTIONS.filter(a => a !== 'eventRedraw') : ACTIONS;
+  for (const action of actions) {
     const all = [];
     for (let i = 0; i < warmup; i++) {
       await measureAction(cdp, baseUrl, action, 'w' + i);
@@ -549,7 +552,7 @@ async function runBench(opts) {
     } catch (_) {}
   }
   const outFile = path.resolve(ROOT, opts.out || 'docs/ux-baseline-2026-12-18.json');
-  const synthetic = buildSyntheticFixture();
+  const synthetic = opts.withLarge ? buildSyntheticFixture() : null;
   const small = fixtureInfo(BASE_FIXTURE);
   let server, browser;
   const output = {
@@ -575,19 +578,21 @@ async function runBench(opts) {
     output.env.browserUserAgent = browser.version['User-Agent'];
     output.env.edgePath = browser.exe;
     output.datasets.small = { label: '359', path: small.path, teams: small.teams.length, runs: small.runs.length, datasetHash: small.datasetHash };
-    output.datasets.large = { label: '3000', path: synthetic.path, teams: synthetic.teams.length, runs: synthetic.runs.length, datasetHash: synthetic.datasetHash, params: synthetic.params };
+    if (synthetic) output.datasets.large = { label: '3000', path: synthetic.path, teams: synthetic.teams.length, runs: synthetic.runs.length, datasetHash: synthetic.datasetHash, params: synthetic.params };
     process.stdout.write('Env: ' + JSON.stringify(output.env) + '\n');
     const smallRes = await benchmarkDataset(browser.cdp, server.port, small, '359', opts);
     output.results.small = smallRes;
-    const largeRes = await benchmarkDataset(browser.cdp, server.port, synthetic, '3000', opts);
-    output.results.large = largeRes;
+    if (synthetic) {
+      const largeRes = await benchmarkDataset(browser.cdp, server.port, synthetic, '3000', opts);
+      output.results.large = largeRes;
+    }
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     fs.writeFileSync(outFile, JSON.stringify(output, null, 2) + '\n');
     process.stdout.write('Wrote ' + outFile + '\n');
   } finally {
     await closeBrowser(browser);
     await stopServer(server);
-    if (!opts['keep-fixture']) {
+    if (!opts['keep-fixture'] && synthetic) {
       try { fs.rmSync(path.join(ROOT, BENCH_FIXTURE), { recursive: true, force: true, maxRetries: 4, retryDelay: 200 }); } catch (_) {}
     }
   }
@@ -771,18 +776,20 @@ function generateReport(opts) {
     ['run2 文件', '`' + path.relative(ROOT, files[1]).replace(/\\/g, '/') + '`']
   ]));
   md.push('');
-  md.push(mdTable(['数据', '路径', '队', '提交', 'datasetHash'], [
-    ['359 队南京 fixture', '`' + r1.datasets.small.path + '`', r1.datasets.small.teams, r1.datasets.small.runs, '`' + r1.datasets.small.datasetHash + '`'],
-    ['3000 队合成场', '`' + r1.datasets.large.path + '`', r1.datasets.large.teams, r1.datasets.large.runs, '`' + r1.datasets.large.datasetHash + '`']
-  ]));
+  const dataRows = [
+    ['359 队南京 fixture', '`' + r1.datasets.small.path + '`', r1.datasets.small.teams, r1.datasets.small.runs, '`' + r1.datasets.small.datasetHash + '`']
+  ];
+  if (r1.datasets.large) dataRows.push(['3000 队合成场（仅显式 --with-large）', '`' + r1.datasets.large.path + '`', r1.datasets.large.teams, r1.datasets.large.runs, '`' + r1.datasets.large.datasetHash + '`']);
+  md.push(mdTable(['数据', '路径', '队', '提交', 'datasetHash'], dataRows));
   md.push('');
-  md.push('3000 队生成参数：' + '`' + JSON.stringify(r1.datasets.large.params) + '`。合成 fixture 每次生成到 git 忽略的临时目录，运行结束删除，不入库。');
+  md.push('**范围裁决（2026-12-18，用户指示）**：3000 队不会真实参加一场比赛，不跑 3000 队事件重绘压力测试，也不把它作为性能优化触发依据；本轮性能基线只用 359 队南京真实 fixture 的可复现操作。脚本只有在显式 `--with-large` 时才生成合成场，且不包含 `eventRedraw`。');
+  md.push('');
   md.push('');
   md.push('## M0-1 性能基线');
   md.push('');
-  md.push('协议：固定 ' + r1.protocol.viewport.width + '×' + r1.protocol.viewport.height + ' CSS 视口、DPR 1、3h 模式、t=3600s；每种操作先预热 ' + r1.protocol.warmup + ' 次，359 队采样 ' + r1.protocol.samples + ' 次，3000 队采样 ' + r1.protocol.largeSamples + ' 次。每次操作重新导航到同一场景，使用全新临时浏览器 profile；`load` 用 Node 墙钟量到 `dataset.ready=1`，其余操作在页面内用 `performance.now()` 量固定动作；`eventRedraw` 取 t>3600000 的下 200 个唯一提交时刻，逐事件 seek 并等下一帧，值为每事件均摊毫秒；`search` 为固定四步查询的每次输入均摊；`scroll` 为 100 行 rAF 步进总时长。长任务来自 `PerformanceObserver({entryTypes:[\'longtask\']})`，`longTaskCount/longTaskMs/longTaskMax` 为本次所有测量样本累计 / 最大值。');
+  md.push('协议：固定 ' + r1.protocol.viewport.width + '×' + r1.protocol.viewport.height + ' CSS 视口、DPR 1、3h 模式、t=3600s；每种操作先预热 ' + r1.protocol.warmup + ' 次，359 队采样 ' + r1.protocol.samples + ' 次。每次操作重新导航到同一场景，使用全新临时浏览器 profile；`load` 用 Node 墙钟量到 `dataset.ready=1`，其余操作在页面内用 `performance.now()` 量固定动作；`eventRedraw` 取 t>3600000 的下 200 个唯一提交时刻，逐事件 seek 并等下一帧，值为每事件均摊毫秒；`search` 为固定四步查询的每次输入均摊；`scroll` 为 100 行 rAF 步进总时长。长任务来自 `PerformanceObserver({entryTypes:[\'longtask\']})`，`longTaskCount/longTaskMs/longTaskMax` 为本次所有测量样本累计 / 最大值。`eventRedraw` 调用的 `_seekTo` 是强制重绘调试入口，不是正常播放的增量 tick，因此其结果只作为保守参考，不能单独推出要改渲染架构。');
   md.push('');
-  for (const key of ['small', 'large']) {
+  for (const key of (r1.datasets.large ? ['small', 'large'] : ['small'])) {
     const d1 = r1.results[key], d2 = r2.results[key];
     md.push('### ' + (key === 'small' ? '359 队典型场' : '3000 队合成场') + '（' + d1.teams + ' 队 / ' + d1.runs + ' 提交）');
     md.push('');
@@ -801,7 +808,7 @@ function generateReport(opts) {
   md.push('### 触发规则（实现前冻结，之后不放宽）');
   md.push('');
   md.push('- 359 队 / 150% 缩放下，滚动、搜索或播放任一项出现重复 >50ms 长任务（单脚本 ≥2 次，或长任务总时长 > 脚本时长 10%）；或有用户可感知卡顿且记录中有 >50ms 长任务证据。');
-  md.push('- 或 3000 队合成场首屏可用 / 滚动帧时间相对 359 队明显恶化：中位或 p95 达到 359 队同操作的 2 倍且绝对差 ≥20ms，并且基线观察能把来源定位到抽屉重建、全表扫描或长会话对象之一。');
+  md.push('- 3000 队合成场不纳入本轮触发依据（用户 2026-12-18 裁决：真实比赛不会有 3000 队；3000 队事件重绘已取消）。仅当真实用户场景出现可复现卡顿且 359 队基线/观察能定位到具体热路径时，才另立小优化并做前后对照。');
   md.push('- 未同时命中就只记录“观察，不投入”，不为性能包预写实现；F-1a 可选导出与阶段 3 条件性能包均不计入基础承诺。');
   md.push('');
   md.push('**基线观察：** 见上表；阶段 1 / 阶段 2 完成后用同一脚本、同机、同数据重跑并在此追加前后对照。');
@@ -857,13 +864,13 @@ async function main() {
       'node tools/bench-ux.js --bench [--out=docs/ux-baseline-2026-12-18.json] [--label=run1]',
       'node tools/bench-ux.js --screens [--dir=docs/ux-baseline-2026-12-18] [--out=docs/ux-baseline-2026-12-18/screenshots.json]',
       'node tools/bench-ux.js --report=run1.json,run2.json --screens=screenshots.json --md=docs/ux-baseline-2026-12-18.md',
-      'options: --warmup=1 --samples=20 --large-samples=5 --keep-fixture'
+    'options: --warmup=1 --samples=20 --keep-fixture --with-large (非默认，不含 eventRedraw)'
     ].join('\n') + '\n');
     return;
   }
   if (args.screens) { await runScreens(args); return; }
   await runBench({
-    out: args.out, label: args.label, keepFixture: args['keep-fixture'],
+    out: args.out, label: args.label, keepFixture: args['keep-fixture'], withLarge: !!args['with-large'],
     warmup: args.warmup ? Math.max(0, +args.warmup) : 1,
     samples: args.samples ? Math.max(1, +args.samples) : 20,
     largeSamples: args['large-samples'] ? Math.max(1, +args['large-samples']) : 5
