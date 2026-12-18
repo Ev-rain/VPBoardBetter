@@ -143,7 +143,7 @@ async function main() {
     var name=document.querySelector('#boardBody .team-name');
     return {heights:heights,tableLayout:cs(document.getElementById('board')).tableLayout,
       thPos:cs(th).position,thBorder:cs(th).borderBottomColor,
-      acBg:ac&&rgba(cs(ac).backgroundColor),acColor:ac&&rgba(cs(ac).color),acShadow:ac&&cs(ac).boxShadow,
+      acBg:ac&&rgba(cs(ac).backgroundColor),acColor:ac&&rgba(cs(ac).color),acShadow:ac&&cs(ac).boxShadow,acBorder:ac&&parseFloat(cs(ac).borderBottomWidth),
       firstBg:first&&rgba(cs(first).backgroundColor),firstShadow:first&&cs(first).boxShadow,
       waBg:wa&&rgba(cs(wa).backgroundColor),waColor:wa&&rgba(cs(wa).color),wrong:wrong&&wrong.textContent,
       evenBg:even&&rgba(cs(even).backgroundColor),teamSize:name&&parseFloat(cs(name).fontSize),
@@ -154,8 +154,8 @@ async function main() {
   ok(r.tableLayout === 'fixed' && r.thPos === 'sticky' && r.thBorder === 'rgb(42, 60, 80)' &&
     r.heights.length >= 10 && r.heights.every(function(h){return h >= 42 && h <= 46;}) && r.evenBg && r.evenBg.a === 0,
     'P2 1440：表头 sticky/强底线、行高 42–46px、去掉斑马纹', r);
-  ok(r.acBg && r.acBg.a <= 0.12 && r.acBg.g > r.acBg.r && r.acColor && r.acColor.g > 180 && r.acShadow === 'none',
-    'P2 1440：普通 AC 格为绿色数字 + 轻底，不再是实心绿块', r);
+  ok(r.acBg && r.acBg.a <= 0.12 && r.acColor && r.acColor.g > 180 && r.acShadow === 'none' && r.acBorder >= 1,
+    'P2 1440：普通 AC 格为绿色数字 + 细下边线，不再有实心/轻底色块', r);
   ok(r.firstBg && ((r.firstBg.a > r.acBg.a) || (r.firstShadow && r.firstShadow !== 'none')),
     'P2 1440：一血格仍有可见强调', {firstBg:r.firstBg,firstShadow:r.firstShadow,acBg:r.acBg});
   ok(r.waBg && r.waBg.a <= 0.10 && r.waColor && r.waColor.r > 200 && r.wrong && r.wrong.indexOf('+') >= 0,

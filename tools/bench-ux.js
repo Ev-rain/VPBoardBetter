@@ -49,8 +49,8 @@ const CONTRAST_SELECTORS = [
 ];
 /* 新视觉组件只在其真实出现状态采集，避免隐藏元素/缺省态混进结论。 */
 const CONTRAST_BY_STATE = {
-  mid: CONTRAST_SELECTORS,
-  'mid-my': ['.mybar-team', '.mybar-stat', '#myBarRank', '.mybar-stat b', '.mybar-record', '.mybar-toggle'],
+  mid: CONTRAST_SELECTORS.concat(['.cell.ac.first .a-wrong']),
+  'mid-my': ['.mybar-team', '.mybar-stat', '#myBarRank', '.mybar-stat b', '.mybar-record', '.mybar-toggle', '.board tbody tr.my-team .cell.ac'],
   freeze: ['.badge-freeze', '.cell.frozen', '.cell.wa', '.cell.ac'],
   finished: ['.recap-head h2', '.recap-range', '.recap-kpi span', '.recap-kpi b', '.recap-kpi em', '.recap-compose', '.recap-reference', '.recap-table th', '.recap-table td'],
   record: ['.modal-head h2', '.field > span', '.record-time', '.record-problems button', '.record-problems button.on', '.record-verdicts button', '.record-verdicts button.on'],
@@ -679,12 +679,14 @@ const CONTRAST_FN = `(function(selectors){
   return selectors.map(function(sel){
     var el=document.querySelector(sel); if(!el) return {selector:sel,missing:true};
     var cs=getComputedStyle(el), fg=parse(cs.color); if(!fg) return {selector:sel,missing:true};
+    var op=1, er=el.getBoundingClientRect();
+    if(er.width>0||er.height>0){for(var on=el;on;on=on.parentElement){var ov=parseFloat(getComputedStyle(on).opacity);if(isFinite(ov))op*=ov;}}
     var cands=candidatesFor(el), worst=null;
-    cands.forEach(function(bg){var r=ratio(fg,bg);if(!worst||r<worst.ratio)worst={ratio:r,bg:bg};});
+    cands.forEach(function(bg){var eff=comp({r:fg.r,g:fg.g,b:fg.b,a:(fg.a==null?1:fg.a)*op},bg);var r=ratio(eff,bg);if(!worst||r<worst.ratio)worst={ratio:r,bg:bg,eff:eff};});
     var text=(el.getAttribute('aria-label')||el.textContent||'').trim().replace(/\\s+/g,' ').slice(0,60);
     return {
       selector:sel,text:text,fontSizePx:+parseFloat(cs.fontSize).toFixed(2),fontWeight:parseInt(cs.fontWeight,10)||400,
-      color:rgbStr(fg),colorCss:cs.color,worstBg:rgbStr(worst.bg),worstBgCss:'rgb('+[worst.bg.r,worst.bg.g,worst.bg.b].map(Math.round).join(',')+')',
+      color:rgbStr(worst.eff),colorCss:cs.color,declaredColor:cs.color,opacity:+op.toFixed(3),worstBg:rgbStr(worst.bg),worstBgCss:'rgb('+[worst.bg.r,worst.bg.g,worst.bg.b].map(Math.round).join(',')+')',
       contrast:+worst.ratio.toFixed(2),large:(parseFloat(cs.fontSize)>=24||(parseFloat(cs.fontSize)>=18.66&&(parseInt(cs.fontWeight,10)||400)>=700)),
       required:(parseFloat(cs.fontSize)>=24||(parseFloat(cs.fontSize)>=18.66&&(parseInt(cs.fontWeight,10)||400)>=700))?3:4.5
     };
