@@ -487,7 +487,7 @@ async function measureAction(cdp, baseUrl, action, sampleIndex) {
   }
   return perfSample(action, typeof value === 'number' ? value : wall, long, {});
 }
-const ACTIONS = ['load', 'modeSwitch', 'eventRedraw', 'search', 'scroll', 'drawer'];
+const ACTIONS = ['load', 'modeSwitch', 'search', 'scroll', 'drawer'];
 const ACTION_UNITS = {
   load: '导航 → ready（ms/次）', modeSwitch: '完整→3h 切一轮（ms/次）',
   eventRedraw: '每提交事件 seek→下一帧（ms/事件）', search: '每次输入→下一帧（ms/输入）',
@@ -505,9 +505,9 @@ async function benchmarkDataset(cdp, serverPort, info, label, opts) {
     mode: '3h', viewport: BENCH_VIEWPORT, dpr: 1, warmupRuns: warmup, measuredRuns: measured,
     params: info.params || null, actions: {}
   };
-  /* 用户裁决（2026-12-18）：3000 队不会真实参加一场比赛，事件重绘压力测试不具代表性，
-     不默认运行；即使显式 --with-large，也只保留加载/切换/搜索/滚动/抽屉这些代理指标。 */
-  const actions = label === '3000' ? ACTIONS.filter(a => a !== 'eventRedraw') : ACTIONS;
+  /* 用户裁决（2026-12-18）：3000 队不会真实参加一场比赛；`_seekTo` 的强制重绘也不是正常播放热路径，
+     两者都不默认测量。确实要看强制事件重绘时显式传 --with-event-redraw（且不用于 3000 队）。 */
+  const actions = ACTIONS.concat(opts.withEventRedraw && label !== '3000' ? ['eventRedraw'] : []);
   for (const action of actions) {
     const all = [];
     for (let i = 0; i < warmup; i++) {
@@ -566,8 +566,8 @@ async function runBench(opts) {
     protocol: {
       samples: opts.samples, largeSamples: opts.largeSamples, warmup: opts.warmup,
       viewport: BENCH_VIEWPORT, dpr: 1, mode: '3h', startElapsedMs: 3600000,
-      eventRedrawCount: 200,
-      notes: 'Each action reloads the same 3h/t=3600 URL in a fresh temp profile; 1 warmup sample is excluded. load timing is Node wall-clock around Page.navigate until dataset.ready=1. eventRedraw/search values are per-event/per-input averages from the fixed sequence; scroll is a 100-row rAF loop.'
+      eventRedrawCount: opts.withEventRedraw ? 200 : null,
+      notes: 'Each action reloads the same 3h/t=3600 URL in a fresh temp profile; 1 warmup sample is excluded. load timing is Node wall-clock around Page.navigate until dataset.ready=1. search values are per-input averages from the fixed sequence; scroll is a 100-row rAF loop. eventRedraw is optional (--with-event-redraw) and uses the force-redraw _seekTo debug path, not normal playback.'
     },
     datasets: {}, results: {}
   };
@@ -782,26 +782,26 @@ function generateReport(opts) {
   if (r1.datasets.large) dataRows.push(['3000 队合成场（仅显式 --with-large）', '`' + r1.datasets.large.path + '`', r1.datasets.large.teams, r1.datasets.large.runs, '`' + r1.datasets.large.datasetHash + '`']);
   md.push(mdTable(['数据', '路径', '队', '提交', 'datasetHash'], dataRows));
   md.push('');
-  md.push('**范围裁决（2026-12-18，用户指示）**：3000 队不会真实参加一场比赛，不跑 3000 队事件重绘压力测试，也不把它作为性能优化触发依据；本轮性能基线只用 359 队南京真实 fixture 的可复现操作。脚本只有在显式 `--with-large` 时才生成合成场，且不包含 `eventRedraw`。');
+  md.push('**范围裁决（2026-12-18，用户指示）**：3000 队不会真实参加一场比赛，不跑 3000 队压力测试，也不把它作为性能优化触发依据；本轮性能基线只用 359 队南京真实 fixture 的可复现交互。`_seekTo` 强制重绘不是正常播放的增量 `tick` 热路径，也不默认测量（仅显式 `--with-event-redraw` 可选，且不用于 3000 队）。');
   md.push('');
   md.push('');
   md.push('## M0-1 性能基线');
   md.push('');
-  md.push('协议：固定 ' + r1.protocol.viewport.width + '×' + r1.protocol.viewport.height + ' CSS 视口、DPR 1、3h 模式、t=3600s；每种操作先预热 ' + r1.protocol.warmup + ' 次，359 队采样 ' + r1.protocol.samples + ' 次。每次操作重新导航到同一场景，使用全新临时浏览器 profile；`load` 用 Node 墙钟量到 `dataset.ready=1`，其余操作在页面内用 `performance.now()` 量固定动作；`eventRedraw` 取 t>3600000 的下 200 个唯一提交时刻，逐事件 seek 并等下一帧，值为每事件均摊毫秒；`search` 为固定四步查询的每次输入均摊；`scroll` 为 100 行 rAF 步进总时长。长任务来自 `PerformanceObserver({entryTypes:[\'longtask\']})`，`longTaskCount/longTaskMs/longTaskMax` 为本次所有测量样本累计 / 最大值。`eventRedraw` 调用的 `_seekTo` 是强制重绘调试入口，不是正常播放的增量 tick，因此其结果只作为保守参考，不能单独推出要改渲染架构。');
+  md.push('协议：固定 ' + r1.protocol.viewport.width + '×' + r1.protocol.viewport.height + ' CSS 视口、DPR 1、3h 模式、t=3600s；每种操作先预热 ' + r1.protocol.warmup + ' 次，359 队采样 ' + r1.protocol.samples + ' 次。每次操作重新导航到同一场景，使用全新临时浏览器 profile；`load` 用 Node 墙钟量到 `dataset.ready=1`，其余操作在页面内用 `performance.now()` 量固定动作；`modeSwitch` 为完整→3h 一轮；`search` 为固定四步查询的每次输入均摊；`scroll` 为 100 行 rAF 步进总时长；`drawer` 为开→关一轮。长任务来自 `PerformanceObserver({entryTypes:[\'longtask\']})`，`longTaskCount/longTaskMs/longTaskMax` 为本次所有测量样本累计 / 最大值。');
   md.push('');
   for (const key of (r1.datasets.large ? ['small', 'large'] : ['small'])) {
     const d1 = r1.results[key], d2 = r2.results[key];
     md.push('### ' + (key === 'small' ? '359 队典型场' : '3000 队合成场') + '（' + d1.teams + ' 队 / ' + d1.runs + ' 提交）');
     md.push('');
     const rows = [];
-    for (const a of ACTIONS) rows.push(actionRow(a, d1.actions[a], d2));
+    for (const a of Object.keys(d1.actions)) rows.push(actionRow(a, d1.actions[a], d2));
     md.push(mdTable(['操作 / 单位', 'run1 样本前 8 个 (ms)', 'run1 中位 / p95 / max (ms)', 'run2 中位 / p95 / max (ms)', '中位差 (r2−r1)', 'run1 长任务 次数 / 总ms / 最大ms', 'run2 长任务 次数 / 总ms / 最大ms', 'run1 堆 MB（中位）'], rows));
     md.push('');
     if (d1.actions.scroll) {
       md.push('滚动帧：run1 帧间隔 p50 ' + d1.actions.scroll.frameP50 + ' ms / p95 ' + d1.actions.scroll.frameP95 + ' ms / >25ms 掉帧 ' + d1.actions.scroll.droppedFrames + '（共 ' + d1.actions.scroll.frameSamples + ' 帧）；run2 p50 ' + d2.actions.scroll.frameP50 + ' ms / p95 ' + d2.actions.scroll.frameP95 + ' ms / 掉帧 ' + d2.actions.scroll.droppedFrames + '。');
       md.push('');
     }
-    const noisy = ACTIONS.filter(a => d1.actions[a] && d2.actions[a] && d1.actions[a].median && Math.abs((d2.actions[a].median - d1.actions[a].median) / d1.actions[a].median) > 0.10);
+    const noisy = Object.keys(d1.actions).filter(a => d1.actions[a] && d2.actions[a] && d1.actions[a].median && Math.abs((d2.actions[a].median - d1.actions[a].median) / d1.actions[a].median) > 0.10);
     md.push('复测判定：' + (noisy.length ? '以下操作两轮中位差 >10%，须解释/重测：' + noisy.map(a => '`' + a + '` (' + pct(d1.actions[a].median, d2.actions[a].median) + ')').join('、') : '所有固定操作两轮中位数差 ≤10%。'));
     md.push('');
   }
@@ -864,13 +864,14 @@ async function main() {
       'node tools/bench-ux.js --bench [--out=docs/ux-baseline-2026-12-18.json] [--label=run1]',
       'node tools/bench-ux.js --screens [--dir=docs/ux-baseline-2026-12-18] [--out=docs/ux-baseline-2026-12-18/screenshots.json]',
       'node tools/bench-ux.js --report=run1.json,run2.json --screens=screenshots.json --md=docs/ux-baseline-2026-12-18.md',
-    'options: --warmup=1 --samples=20 --keep-fixture --with-large (非默认，不含 eventRedraw)'
+      'options: --warmup=1 --samples=20 --keep-fixture --with-large (非默认) --with-event-redraw (非默认，强制重绘调试路径)'
     ].join('\n') + '\n');
     return;
   }
   if (args.screens) { await runScreens(args); return; }
   await runBench({
     out: args.out, label: args.label, keepFixture: args['keep-fixture'], withLarge: !!args['with-large'],
+    withEventRedraw: !!args['with-event-redraw'],
     warmup: args.warmup ? Math.max(0, +args.warmup) : 1,
     samples: args.samples ? Math.max(1, +args.samples) : 20,
     largeSamples: args['large-samples'] ? Math.max(1, +args['large-samples']) : 5
