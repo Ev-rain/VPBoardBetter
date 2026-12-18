@@ -10,6 +10,9 @@ assets/style.css      样式
 assets/balloon.svg    图标（favicon / 任务栏 / 顶栏共用）
 assets/core.js        数据归一化、时间轴缩放、排名计算（UMD，可单独测试）
 assets/records.js     比赛内容身份、严格手动分钟解析、旧记录迁移、QOJ 判定分类（UMD，可单独测试）
+assets/trainingbar.js 我的训练条纯派生：名次/过题/罚时/待办优先级（UMD，无 DOM）
+assets/recap.js       赛后复盘纯派生：总过题/罚时构成/CE/首次 AC/名次序列（UMD，无 DOM）
+assets/notice.js      VPNotices 通知队列：去重/两条上限/FIFO/TTL/动作（UMD，无 DOM）
 assets/data.js        在线 / 本地 / 示例数据加载
 assets/qoj.js         QOJ 客户端（走本地服务）
 assets/app.js         界面、播放时钟、渲染、抽屉、弹窗
@@ -25,6 +28,10 @@ tools/prune-profile.ps1  清理 `.app-profile` 里可再生的浏览器缓存（
 tools/kill-qoj-browser.ps1 兜底：结束 QOJ 用的后台 Edge
 tools/build-exe.ps1      找 WebView2 SDK 三个 DLL → csc 编译 exe（x64）
 tools/test-core.js       核心算法自测（node tools/test-core.js）
+tools/test-trainingbar.js / test-recap.js / test-notice.js   本轮新增纯逻辑自测
+tools/test-all.js        10 组回归总入口（node tools/test-all.js）
+tools/bench-ux.js        开发用 CDP 性能/截图基线（359 队默认；不含 3000 队压力）
+tools/ux-smoke.js        真实 headless Edge 行为冒烟（node tools/ux-smoke.js）
 tools/test-curve.js      时间曲线 SVG 自测（Node + 最小 DOM 桩）
 tools/test-ui.js         页面/服务结构自检（`?host=1`、静态资源、已移除的旧接口）
 tools/hide-edge-window.ps1 把 QOJ 用的 Edge 窗口 SW_HIDE（连任务栏按钮一起去掉）
@@ -153,11 +160,13 @@ Chromium 会在**创建窗口时**应用 `--window-size`，不需要任何“开
 ## 测试
 
 ```
-node tools/test-core.js        # 核心算法（359 队/4075 提交，时间映射、封榜不泄露、奖牌线）
-node tools/test-curve.js       # 帮助里的时间曲线（Node + 最小 DOM 桩，检查生成的 SVG）
-node tools/test-ui.js          # 页面结构与服务接口（`?host=1`、`/api/health`、旧 `/api/frame/*` 应 404）
+node tools/test-all.js         # 10 组回归：原 7 组 + trainingbar / recap / notice
+node tools/ux-smoke.js         # 真实浏览器交互冒烟（需本机 Edge；临时 profile，不读用户数据）
+node tools/test-app.js         # 单独跑界面 VM 集成
 node --check assets/app.js     # 语法
 ```
+
+`tools/bench-ux.js` 仅开发用：`--bench` 默认只跑 359 队南京真实 fixture 的五类真实交互（load / modeSwitch / search / scroll / drawer），`--screens` 生成 2 视口 × 3 DPR × 8 状态截图与对比度原始值；3000 队和 `_seekTo` 强制事件重绘不再默认运行（见 `docs/ux-baseline-2026-12-18.md` 的范围裁决）。低完整性终端里 Edge 可能无法启动，需要由正常终端运行。
 
 ## 2.0.0 工程落地说明
 
@@ -168,3 +177,13 @@ node --check assets/app.js     # 语法
 - QOJ 待查任务用 `qojJobs` 列表和单个调度句柄管理，服务端 `runQojExclusive` 串行所有共享 Edge 页面操作；`resumeSession` 才在第一次真正使用时注入并核实 cookie。提交意图先落盘但**不保存源代码**，拿不到编号只标人工核对，不自动重交；入榜按 submissionId 幂等。
 - 入口、手动时间文案、QOJ 状态、帮助均以本版为准；`node tools/test-all.js` 逐组执行并透传退出码。新增 fixture 场景在 `tools/test-records.js`，静态结构检查在 `tools/test-static.js`。
 - 宿主优先找 `runtime\node\node.exe`，检查 Node 主版本 ≥ 18；发行包应携带受维护的 LTS 运行时及其许可证。源码仓库不存二进制运行时，发布打包这一步仍需在发布流程中完成。
+
+## UX 工程落地（2026-12-18）
+
+- **范围**：M0 基线、V-1/V-2（角色 token、减噪、对比度、可见焦点、reduced-motion、图标 aria）、U-1（通知队列与非阻断宿主、错误分层、8 秒撤销）、U-2（训练条记录入口与次级设置、QOJ 折叠）、U-3（我的训练条）、F-1（复盘摘要）已实现；F-1a 本地导出未做（可选），阶段 3 性能包未预写（用户裁决 3000 队与强制重绘不具代表性，不默认测量）。
+- **纯逻辑**：训练条只读 `state.standings` 中我的行与当前 `state.key` 的 `qojJobs`，按 setup > review > submitting > retry > judging > editorial > record 取值；复盘复用 `VP.computeStandings` 计算名次序列，主数字只汇总传入的 `standings.rows`，CE 只在 `view.byTeam` 另数，3 小时折算只用 cells 且 UI 标明仅参考；通知中心不访问 DOM，普通通知最多同时 2 条、带动作通知不排队、同 key 原位更新并重置计时。
+- **宿主**：无浮层时通知在 `#noticeRail`（状态栏上方、布局流内）；抽屉打开时在 `#drawerNotice`；模态框打开时在该模态框 `.modal-notice[role=alert]`。切换宿主只重绘，不重置 TTL/动作；`toast(msg,type)` 保留兼容入口。删除的 8 秒撤销由通知动作承担，抽屉关闭/重渲染不丢失。
+- **DOM 与焦点**：`openModal()` 记录打开者并在 `closeModal()` 恢复焦点；`:focus-visible` 统一可见 outline；纯图标按钮有 `aria-label`（播放/暂停、帮助、抽屉关闭、动态编辑/删除/放弃任务）；`prefers-reduced-motion` 下模态/抽屉/通知/播放/跳行过渡降为瞬时。
+- **数据与存储**：没有新增 localStorage key，不改 schema；训练条折叠与复盘展开是内存态，新载入/重开默认展开、新比赛训练条恢复展开；复盘只在已结束且 `standings`/`view` 身份变化时重算缓存，搜索只藏行不改复盘。
+- **消息文案**：加载成功等非阻断提示不再 fixed 覆盖榜行；记录校验错误在当前弹窗内显示；存储写入失败/记录损坏用 `ttlMs:0` 的常驻 `storage-error` / `records-corrupt` 错误，同 key 合并，不冒充成功。
+- **基线/验收**：`docs/ux-baseline-2026-12-18.md`（两轮 clean 359 队结果与 48 张基线截图）与 `docs/ux-after-2026-12-18/`（改后 48 张对照、`bench.json`、`screenshots.json`）记录了测量条件、hash、数据范围和噪声解释；对比度 23 个代表选择器全部达标。`node tools/test-all.js` 为 10 组全绿，`node tools/ux-smoke.js` 为真实 Edge 操作冒烟。

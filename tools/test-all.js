@@ -2,7 +2,8 @@
 'use strict';
 const path = require('path');
 const { spawnSync } = require('child_process');
-const tests = ['test-core.js', 'test-data.js', 'test-curve.js', 'test-records.js', 'test-app.js', 'test-ui.js', 'test-static.js'];
+const tests = ['test-core.js', 'test-data.js', 'test-curve.js', 'test-records.js', 'test-app.js', 'test-ui.js', 'test-static.js',
+  'test-trainingbar.js', 'test-recap.js', 'test-notice.js'];
 let failed = 0;
 for (const name of tests) {
   console.log('\n===== ' + name + ' =====');

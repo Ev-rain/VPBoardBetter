@@ -32,18 +32,53 @@
   }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
-  function toast(msg, type) {
-    var box = $('#toasts');
-    var t = el('div', 'toast ' + (type || ''));
-    t.textContent = msg;
-    box.appendChild(t);
-    setTimeout(function () {
-      t.style.transition = 'opacity .25s, transform .25s';
-      t.style.opacity = '0';
-      t.style.transform = 'translateY(6px)';
-      setTimeout(function () { t.remove(); }, 260);
-    }, type === 'err' ? 6000 : 3200);
-    while (box.children.length > 4) box.firstChild.remove();
+  function toast(msg, type, opts) {
+    var kind = type === 'err' || type === 'error' ? 'error' : (type === 'ok' ? 'ok' : 'info');
+    var input = { kind: kind, text: String(msg == null ? '' : msg) };
+    if (opts) Object.keys(opts).forEach(function (k) { input[k] = opts[k]; });
+    return notify(input);
+  }
+  function notify(input) {
+    return noticeCenter.push(input || {});
+  }
+  function renderNotices() {
+    if (!els) return;
+    var list = noticeCenter.active();
+    var overlays = $$('.overlay');
+    var opened = overlays.filter(function (o) { return !o.hidden; });
+    var host = null;
+    if (opened.length) {
+      var top = opened[opened.length - 1];
+      host = top.querySelector ? top.querySelector('.modal-notice') : null;
+      if (!host) host = els.noticeRail;
+    } else if (drawerActive && els.drawer && !els.drawer.hidden) {
+      host = els.drawerNotice;
+    } else {
+      host = els.noticeRail;
+    }
+    if (!host) return;
+    if (els.noticeRail && els.noticeRail !== host) {
+      els.noticeRail.innerHTML = '';
+      els.noticeRail.hidden = true;
+    }
+    if (els.drawerNotice && els.drawerNotice !== host) {
+      els.drawerNotice.innerHTML = '';
+      els.drawerNotice.hidden = true;
+    }
+    overlays.forEach(function (ov) {
+      var h = ov.querySelector ? ov.querySelector('.modal-notice') : null;
+      if (h && h !== host) { h.innerHTML = ''; h.hidden = true; }
+    });
+    var icons = { ok: '✓', info: 'ℹ', error: '!' };
+    host.innerHTML = list.map(function (n) {
+      var kind = n.kind === 'ok' || n.kind === 'error' ? n.kind : 'info';
+      return '<div class="notice notice-' + kind + '" role="' + (kind === 'error' ? 'alert' : 'status') + '">' +
+        '<span class="notice-icon" aria-hidden="true">' + icons[kind] + '</span>' +
+        '<span class="notice-text">' + esc(n.text) + '</span>' +
+        (n.action ? '<button type="button" class="notice-action" data-notice-action="' + esc(n.id) + '">' + esc(n.action.label) + '</button>' : '') +
+        '</div>';
+    }).join('');
+    host.hidden = list.length === 0;
   }
 
   /* ---------------- 状态 ---------------- */
@@ -93,10 +128,19 @@
     perf: null,
     lastRender: 0,
     playAnchor: 0,
-    dragging: false
+    dragging: false,
+    myBarCollapsed: false,
+    recapOpen: true
   };
 
   var els = {};
+  var drawerActive = false;
+  var myBarSig = '';
+  var jumpHighlightTimer = null;
+  var recapCache = { standings: null, view: null, myTeamId: null, onlyOfficial: null, value: undefined };
+  var recapRenderedValue = null;
+  var modalReturnFocus = {};
+  var noticeCenter = VPNotices.create({ onChange: function () { renderNotices(); } });
 
   /* ---------------- 持久化 ---------------- */
   function loadPrefs() {
@@ -111,9 +155,9 @@
 
   var saveTimer = null;
   function reportStorageError(e) {
-    if (state.storageWarned) return;
     state.storageWarned = true;
-    toast('本机存储写入失败，刚才的进度或记录没有保存。请检查可用空间后重试。', 'err');
+    notify({ kind: 'error', key: 'storage-error', ttlMs: 0,
+      text: '本机存储写入失败，刚才的进度或记录没有保存。请检查可用空间后重试。' });
   }
 
   function currentTraining() {
@@ -184,9 +228,9 @@
   }
 
   function reportRecordsCorrupt() {
-    if (state.storageWarned) return;
     state.storageWarned = true;
-    toast('个人记录文件损坏或来自未知版本。已保留原数据，未写入覆盖；请先备份或联系维护者。', 'err');
+    notify({ kind: 'error', key: 'records-corrupt', ttlMs: 0,
+      text: '个人记录文件损坏或来自未知版本。已保留原数据，未写入覆盖；请先备份或联系维护者。' });
   }
 
   function loadMy(key) {
@@ -269,6 +313,9 @@
     updatePlayButton();
     flushPrefs();
     ensureEditorial();
+    if (state.view) renderBoard(true);
+    renderMyBar();
+    renderRecap();
   }
 
   function restart() {
@@ -276,10 +323,13 @@
     state.finished = false;
     state.playing = false;
     state.frozen = false;
+    state.recapOpen = true;
     anchorPlay();
     updatePlayButton();
     updateClock();
     renderBoard(true);
+    renderMyBar();
+    renderRecap();
   }
 
   function setPlaying(v) {
@@ -302,6 +352,7 @@
   function updatePlayButton() {
     els.btnPlay.classList.toggle('playing', state.playing);
     els.btnPlay.title = state.playing ? '暂停（空格）' : '播放（空格）';
+    els.btnPlay.setAttribute('aria-label', state.playing ? '暂停' : '播放');
   }
 
   function updateClock() {
@@ -361,6 +412,8 @@
     else { state.finished = false; }
     updateClock();
     renderBoard(true);
+    renderMyBar();
+    renderRecap();
     savePrefs();
   }
 
@@ -453,6 +506,11 @@
     state.finished = false;
     state.playing = false;
     state.frozen = false;
+    state.myBarCollapsed = false;
+    state.recapOpen = true;
+    myBarSig = '';
+    recapCache = { standings: null, view: null, myTeamId: null, onlyOfficial: null, value: undefined };
+    recapRenderedValue = null;
     if (target) {
       state.mode = target.mode;
       state.elapsed = Math.max(0, Number(target.elapsedMs) || 0);
@@ -468,6 +526,7 @@
     els.board.hidden = false;
     els.drawer.hidden = true;
     els.drawer.classList.remove('open');
+    drawerActive = false;
 
     updateHeader();
     buildTableHeader();
@@ -528,6 +587,8 @@
     updateHeader();
     updateClock();
     renderBoard(true);
+    renderMyBar();
+    renderRecap();
     savePrefs();
     if (!$('#helpOverlay').hidden) renderTimeCurve(null);
     toast(mode === '3h' ? '已切换到 3 小时模式 · 开场贴近实时，越往后越快' : '已切换到完整时长模式', '');
@@ -814,7 +875,12 @@ function updateStatus() {
     var renderKey = (reuse ? 'S' : 'N') + '|' + (state.frozen ? 1 : 0) + '|' +
       (state.finished ? 1 : 0) + '|' + (state.officialOnly ? 1 : 0) + '|' +
       (state.showMedals ? 1 : 0) + '|' + (state.selected || '') + '|' + q;
-    if (!force && renderKey === state.renderKey) { state.lastRender = performance.now(); return; }
+    if (!force && renderKey === state.renderKey) {
+      state.lastRender = performance.now();
+      renderMyBar();
+      renderRecap();
+      return;
+    }
     state.renderKey = renderKey;
     state.lastRender = performance.now();
     var t0 = state.lastRender;
@@ -897,21 +963,27 @@ function updateStatus() {
       count: (state.perf && state.perf.count || 0) + 1,
       at: Date.now()
     };
+    renderMyBar();
+    renderRecap();
   }
 
   /* ---------------- 队伍详情抽屉 ---------------- */
   function openDrawer(kind, title) {
+    drawerActive = true;
     state.drawerKind = kind;
     els.drawerTitle.textContent = title;
     els.drawer.hidden = false;
     requestAnimationFrame(function () { els.drawer.classList.add('open'); });
+    renderNotices();
   }
 
   function closeDrawer() {
+    drawerActive = false;
     els.drawer.classList.remove('open');
     setTimeout(function () { if (!els.drawer.classList.contains('open')) els.drawer.hidden = true; }, 220);
     state.selected = null;
     renderBoard(true);
+    renderNotices();
   }
 
   function teamRuns(teamId) {
@@ -1037,6 +1109,45 @@ function updateStatus() {
     refreshQojStatus();
   }
 
+  function deleteMyRun(runId) {
+    if (!state.dataset) return false;
+    var idx = state.myRuns.findIndex(function (r) { return String(r.id) === String(runId); });
+    if (idx < 0) return false;
+    var record = state.myRuns[idx];
+    state.myRuns.splice(idx, 1);
+    state.lastDeleted = { key: state.key, record: record, index: idx };
+    clearTimeout(state.lastDeletedTimer);
+    state.lastDeletedTimer = setTimeout(function () {
+      state.lastDeleted = null;
+      state.lastDeletedTimer = null;
+    }, 8000);
+    rebuildView();
+    saveMy();
+    renderBoard(true);
+    if (drawerActive && state.drawerKind === 'my') renderMyTeamDrawer();
+    notify({
+      kind: 'info', key: 'undo-delete', ttlMs: 8000,
+      text: '已删除一条提交，8 秒内可撤销',
+      action: { label: '撤销', onRun: undoLastDeleted }
+    });
+    return true;
+  }
+
+  function undoLastDeleted() {
+    if (!state.lastDeleted || state.lastDeleted.key !== state.key) return false;
+    clearTimeout(state.lastDeletedTimer);
+    state.lastDeletedTimer = null;
+    var idx = Math.max(0, Math.min(state.myRuns.length, state.lastDeleted.index));
+    state.myRuns.splice(idx, 0, state.lastDeleted.record);
+    state.lastDeleted = null;
+    rebuildView();
+    saveMy();
+    renderBoard(true);
+    if (drawerActive && state.drawerKind === 'my') renderMyTeamDrawer();
+    toast('已撤销删除', 'ok');
+    return true;
+  }
+
   function renderMyTeamDrawer() {
     var html = '';
     var stand = state.standings;
@@ -1046,8 +1157,9 @@ function updateStatus() {
     if (!state.myTeam) {
       html += '<div class="mt-head"><div class="mt-title">创建你的独立训练者</div>' +
         '<div class="mt-sub">记录只属于你，不会改动榜单里的任何真实队伍。</div></div>';
-      html += '<div class="mt-actions"><button class="btn primary" id="myCreate">创建我的队伍</button>' +
-        '<button class="btn ghost" id="myReference">选择参照队伍（只读）</button></div>';
+      html += '<div class="mt-actions"><button class="btn primary" id="myCreate">创建我的队伍</button></div>' +
+        '<details class="mt-more"><summary>更多设置</summary><div class="mt-more-body">' +
+        '<button class="btn ghost" id="myReference">选择参照队伍（只读）</button></div></details>';
       els.drawerBody.innerHTML = html;
       $('#myCreate').addEventListener('click', function () {
         state.myTeam = {
@@ -1080,17 +1192,15 @@ function updateStatus() {
     html += '<div class="mt-actions">' +
       '<button class="btn primary" id="myRecord">记录提交</button>' +
       '<button class="btn ghost" id="myQoj">提交到 QOJ</button>' +
-      '<button class="btn ghost" id="myChange">修改队名/学校</button>' +
-      '<button class="btn ghost" id="myReference">选择参照队伍</button>' +
       '</div>';
     if (state.referenceTeamId) {
       var refTeam = state.dataset.teams.find(function (t) { return t.id === state.referenceTeamId; });
       if (refTeam) html += '<div class="mt-sub" style="margin-top:8px">只读参照：' + esc(refTeam.name) + '（不参与你的记录）</div>';
     }
-    if (state.lastDeleted) {
-      html += '<div class="undo-banner" style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--amber)">' +
-        '已删除一条提交 <button class="btn tiny ghost" id="myUndoDelete">撤销</button></div>';
-    }
+    html += '<details class="mt-more"><summary>更多设置</summary><div class="mt-more-body">' +
+      '<button class="btn ghost" id="myChange">修改队名/学校</button>' +
+      '<button class="btn ghost" id="myReference">选择参照队伍</button>' +
+      '</div></details>';
 
     html += '<div class="dt-section"><h4>我的提交 · ' + state.myRuns.length + '</h4>';
     if (!state.myRuns.length) {
@@ -1104,8 +1214,8 @@ function updateStatus() {
         html += '<div class="mt-item my-run-item"><span class="mi-t">' + VP.fmtClock(r.t) + '</span>' +
           '<span class="mi-p">' + esc(label) + '</span>' +
           '<span class="mi-s ' + cls + '">' + esc(txt) + '</span>' +
-          (r.origin === 'qoj' ? '' : '<button class="icon-btn" data-editrun="' + esc(r.id) + '" title="编辑">✎</button>') +
-          '<button class="icon-btn" data-delrun="' + esc(r.id) + '" title="删除（可撤销）">✕</button></div>';
+          (r.origin === 'qoj' ? '' : '<button class="icon-btn" data-editrun="' + esc(r.id) + '" title="编辑" aria-label="编辑 ' + esc(label) + ' 的记录">✎</button>') +
+          '<button class="icon-btn" data-delrun="' + esc(r.id) + '" title="删除（可撤销）" aria-label="删除 ' + esc(label) + ' 的记录">✕</button></div>';
       });
       html += '</div>';
     }
@@ -1149,21 +1259,7 @@ function updateStatus() {
 
     $$('[data-delrun]', els.drawerBody).forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var idx = state.myRuns.findIndex(function (r) { return String(r.id) === btn.dataset.delrun; });
-        if (idx < 0) return;
-        var target = state.myRuns[idx];
-        state.myRuns.splice(idx, 1);
-        state.lastDeleted = { key: state.key, record: target, index: idx };
-        clearTimeout(state.lastDeletedTimer);
-        state.lastDeletedTimer = setTimeout(function () {
-          state.lastDeleted = null;
-          if (state.drawerKind === 'my' && !els.drawer.hidden) renderMyTeamDrawer();
-        }, 8000);
-        rebuildView();
-        saveMy();
-        renderMyTeamDrawer();
-        renderBoard(true);
-        toast('已删除一条提交，可在 8 秒内撤销', '');
+        deleteMyRun(btn.dataset.delrun);
       });
     });
     $$('[data-editrun]', els.drawerBody).forEach(function (btn) {
@@ -1171,19 +1267,6 @@ function updateStatus() {
         var target = state.myRuns.find(function (r) { return String(r.id) === btn.dataset.editrun; });
         if (target) openRecordModal(target);
       });
-    });
-    var undo = $('#myUndoDelete');
-    if (undo) undo.addEventListener('click', function () {
-      if (!state.lastDeleted || state.lastDeleted.key !== state.key) return;
-      clearTimeout(state.lastDeletedTimer);
-      var idx = Math.max(0, Math.min(state.myRuns.length, state.lastDeleted.index));
-      state.myRuns.splice(idx, 0, state.lastDeleted.record);
-      state.lastDeleted = null;
-      rebuildView();
-      saveMy();
-      renderMyTeamDrawer();
-      renderBoard(true);
-      toast('已撤销删除', 'ok');
     });
     $$('[data-retryjob]', els.drawerBody).forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -1210,7 +1293,7 @@ function updateStatus() {
     wrap.innerHTML = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">' +
       '<button class="ghost icon" id="joinBack" title="返回">←</button>' +
       '<div style="font-size:13px;color:var(--text-dim)">搜索一支参照队伍：只读高亮，不改它的成绩，也不作为你的身份。</div></div>' +
-      '<input id="joinSearch" type="text" placeholder="队伍名 / 学校" style="width:100%;height:36px;padding:0 10px;background:#0a1219;border:1px solid var(--border);border-radius:8px;outline:none;margin-bottom:10px">' +
+      '<input id="joinSearch" type="text" placeholder="队伍名 / 学校" style="width:100%;height:36px;padding:0 10px;background:#0a1219;border:1px solid var(--border);border-radius:8px;margin-bottom:10px">' +
       '<div id="joinList" style="max-height:320px;overflow:auto"></div>';
     els.drawerBody.innerHTML = '';
     els.drawerBody.appendChild(wrap);
@@ -1324,10 +1407,24 @@ function updateStatus() {
   }
 
   /* ---------------- 弹窗 ---------------- */
-  function openModal(sel) { var m = $(sel); if (m) m.hidden = false; }
+  function openModal(sel) {
+    var m = $(sel);
+    if (!m) return;
+    if (m.hidden) modalReturnFocus['#' + m.id] = document.activeElement;
+    m.hidden = false;
+    renderNotices();
+  }
   function closeModal(m) {
     if (!m) return;
+    var wasOpen = !m.hidden;
     m.hidden = true;
+    if (wasOpen) {
+      var opener = modalReturnFocus['#' + m.id];
+      delete modalReturnFocus['#' + m.id];
+      if (opener && typeof opener.focus === 'function' && (!document.contains || document.contains(opener))) {
+        try { opener.focus(); } catch (e) { /* ignore detached opener */ }
+      }
+    }
     if (m.id === 'dataOverlay' && state.dataReturnToQoj) {
       state.dataReturnToQoj = false;
       openQojModal();
@@ -1343,6 +1440,7 @@ function updateStatus() {
       var loadBtn = $('#btnLoadOnline');
       if (loadBtn) loadBtn.disabled = false;
     }
+    renderNotices();
   }
 
   /* ---------------- 时间曲线（帮助弹窗里的小图） ---------------- */
@@ -1426,6 +1524,12 @@ function updateStatus() {
       });
     });
     document.addEventListener('click', function (e) {
+      var act = e.target.closest('[data-notice-action]');
+      if (act) {
+        try { noticeCenter.runAction(act.dataset.noticeAction); }
+        catch (err) { console.error('通知动作失败', err); }
+        return;
+      }
       var btn = e.target.closest('[data-close]');
       if (btn) {
         var ov = btn.closest('.overlay');
@@ -1451,6 +1555,25 @@ function updateStatus() {
     if (loadBtn) loadBtn.style.display = tab === 'online' ? '' : 'none';
   }
 
+  function syncDataQojSummary() {
+    var dq = $('#dataQoj');
+    var out = $('#dataQojSummary');
+    if (!out) return;
+    var raw = dq ? String(dq.value || '').trim() : '';
+    if (!raw) {
+      out.textContent = '未关联';
+      out.removeAttribute('title');
+      return;
+    }
+    var short = raw;
+    var m = /^https?:\/\/qoj\.ac\/contest\/(\d+)/i.exec(raw);
+    if (m) short = '#' + m[1];
+    else if (/^\d+$/.test(raw)) short = '#' + raw;
+    if (short.length > 40) short = short.slice(0, 39) + '…';
+    out.textContent = short;
+    out.setAttribute('title', raw);
+  }
+
   function openDataModal(tab, opts) {
     state.dataReturnToQoj = !!(opts && opts.returnToQoj);
     els.dataUrl.value = state.contestInput || state.source || (loadPrefs().contestPath || '');
@@ -1460,6 +1583,7 @@ function updateStatus() {
       dq.dataset.prefill = dq.value;
       dq.dataset.forKey = state.dataset ? qojContestKey() : '';
     }
+    syncDataQojSummary();
     renderRecent();
     setLoadStatus('');
     setDataTab(tab || (state.resumeTarget ? 'local' : 'online'));
@@ -1554,6 +1678,7 @@ function updateStatus() {
 
   async function applyQojForContest(input) {
     if (!state.dataset) return;
+    syncDataQojSummary();
     var raw = String(input || '').trim();
     if (raw) {
       var url = qojUrlOf(raw);
@@ -1696,6 +1821,228 @@ function updateStatus() {
     els.drawerBody = $('#drawerBody');
     els.dataUrl = $('#dataUrl');
     els.search = $('#search');
+    els.myBar = $('#myBar');
+    els.myBarJump = $('#myBarJump');
+    els.myBarTeam = $('#myBarTeam');
+    els.myBarRank = $('#myBarRank');
+    els.myBarSolved = $('#myBarSolved');
+    els.myBarPenalty = $('#myBarPenalty');
+    els.myBarRecord = $('#myBarRecord');
+    els.myBarTodo = $('#myBarTodo');
+    els.myBarToggle = $('#myBarToggle');
+    els.recap = $('#recap');
+    els.recapRange = $('#recapRange');
+    els.recapToggle = $('#recapToggle');
+    els.recapBody = $('#recapBody');
+    els.noticeRail = $('#noticeRail');
+    els.drawerNotice = $('#drawerNotice');
+  }
+
+  function prefersReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch (e) { return false; }
+  }
+
+  function editorialVisible() {
+    var btn = $('#btnEditorial');
+    return !!(btn && !btn.hidden);
+  }
+
+  function renderMyBar() {
+    if (!els.myBar) return;
+    if (!state.dataset || !state.view || !state.standings || state.standingsView !== state.view) {
+      els.myBar.hidden = true;
+      myBarSig = '';
+      return;
+    }
+    var row = null;
+    if (state.myTeamId && state.standings.rows) {
+      for (var i = 0; i < state.standings.rows.length; i++) {
+        if (state.standings.rows[i].team.id === state.myTeamId) { row = state.standings.rows[i]; break; }
+      }
+    }
+    var jobs = [];
+    if (state.key && Array.isArray(qojJobs)) {
+      for (var j = 0; j < qojJobs.length; j++) {
+        if (qojJobs[j] && qojJobs[j].contestKey === state.key) jobs.push(qojJobs[j]);
+      }
+    }
+    var hasEditorial = editorialVisible();
+    var data = VPTrainingBar.derive({
+      hasTeam: !!state.myTeam, teamName: state.myTeam ? state.myTeam.name : '',
+      myRow: row, finished: !!state.finished, hasEditorial: hasEditorial, jobs: jobs
+    });
+    var hasTeam = !!state.myTeam;
+    var todoRecord = data.todo.kind === 'record';
+    var sig = [data.teamName, data.rank, data.solved, data.penalty, data.todo.kind, data.todo.count,
+      hasEditorial ? 1 : 0, state.myBarCollapsed ? 1 : 0, hasTeam ? 1 : 0].join('|');
+    if (sig === myBarSig && !els.myBar.hidden) return;
+    myBarSig = sig;
+    var dash = function (v) { return v == null ? '—' : String(v); };
+    els.myBar.hidden = false;
+    els.myBar.classList.toggle('no-team', !hasTeam);
+    els.myBar.classList.toggle('collapsed', !!state.myBarCollapsed);
+    els.myBarTeam.textContent = data.teamName;
+    els.myBarRank.textContent = dash(data.rank);
+    els.myBarSolved.textContent = dash(data.solved);
+    els.myBarPenalty.textContent = dash(data.penalty);
+    els.myBarRecord.hidden = !hasTeam;
+    els.myBarTodo.hidden = todoRecord;
+    if (todoRecord) {
+      els.myBarTodo.textContent = '';
+      els.myBarTodo.dataset.kind = '';
+    } else {
+      els.myBarTodo.textContent = data.todo.label;
+      els.myBarTodo.dataset.kind = data.todo.kind;
+    }
+    els.myBarToggle.textContent = state.myBarCollapsed ? '展开' : '收起';
+    els.myBarToggle.setAttribute('aria-expanded', state.myBarCollapsed ? 'false' : 'true');
+    els.myBarToggle.setAttribute('aria-label', state.myBarCollapsed ? '展开我的训练条' : '收起我的训练条');
+    var aria = hasTeam
+      ? '我的队伍：' + data.teamName + '；名次 ' + dash(data.rank) + '；过题 ' + dash(data.solved) +
+        '；罚时 ' + dash(data.penalty) + '；' + (todoRecord ? '记录提交' : data.todo.label) + '；跳到我的行'
+      : '我的训练条：未设置我的队伍；设置我的队伍';
+    els.myBarJump.setAttribute('aria-label', aria);
+  }
+
+  function toggleMyBar() {
+    state.myBarCollapsed = !state.myBarCollapsed;
+    renderMyBar();
+  }
+
+  function scrollToPendingJobs() {
+    var section = $('#pendingJobsSection');
+    if (section && typeof section.scrollIntoView === 'function') {
+      try { section.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }
+      catch (e) { /* ignore unsupported options */ }
+    } else {
+      var body = $('#drawerBody');
+      if (body) body.scrollTop = 0;
+    }
+  }
+
+  function runMyBarAction(kind) {
+    kind = kind || 'record';
+    if (kind === 'setup') { openMyTeam(); return; }
+    if (kind === 'record') {
+      if (!state.myTeam) openMyTeam();
+      else openRecordModal();
+      return;
+    }
+    if (kind === 'editorial') { openEditorial(); return; }
+    if (kind === 'review' || kind === 'submitting' || kind === 'retry' || kind === 'judging') {
+      openMyTeam();
+      scrollToPendingJobs();
+    }
+  }
+
+  function jumpToMyRow() {
+    if (!state.myTeam) { openMyTeam(); return; }
+    if (!state.view) return;
+    if (state.search) {
+      state.search = '';
+      if (els.search) els.search.value = '';
+      renderBoard(false);
+    }
+    var rec = state.rowCache.get(state.myTeamId);
+    if (!rec || !rec.tr) { openMyTeam(); return; }
+    try { rec.tr.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }
+    catch (e) { /* ignore unsupported options */ }
+    rec.tr.classList.add('jump-target');
+    if (jumpHighlightTimer) clearTimeout(jumpHighlightTimer);
+    jumpHighlightTimer = setTimeout(function () {
+      try { rec.tr.classList.remove('jump-target'); } catch (e) { /* row may be gone */ }
+      jumpHighlightTimer = null;
+    }, 1200);
+  }
+
+  function recapHtml(value, mode) {
+    if (!value || value.empty) return '<div class="recap-empty">本场还没有提交数据</div>';
+    var h = '<div class="recap-stats">' +
+      '<div><span>总过题</span><b>' + value.totalSolved + '</b></div>' +
+      '<div><span>总罚时</span><b>' + value.totalPenalty + '</b> 分钟</div>' +
+      '<div><span>过题用时</span><b>' + value.acMinutes + '</b> 分钟</div>' +
+      '<div><span>计入罚时的失败罚时</span><b>' + value.failedPenalty + '</b> 分钟</div>' +
+      '<div><span>AC 格失败</span><b>' + value.acFailedCount + '</b> 次</div>' +
+      '<div><span>CE</span><b>' + value.ceCount + '</b> 次</div>' +
+      '</div>';
+    h += '<div class="recap-compose">罚时构成：过题用时 <b>' + value.acMinutes + '</b> + 计入罚时的失败罚时（仅过题格失败）<b>' +
+      value.failedPenalty + '</b> = 总罚时 <b>' + value.totalPenalty + '</b> 分钟。AC 格失败 <b>' + value.acFailedCount +
+      '</b> 次；未过题格失败另有 <b>' + (value.failedCount - value.acFailedCount) +
+      '</b> 次，只展示、不计罚时。编译错误 CE <b>' + value.ceCount + '</b> 次：不计罚时、不占格。</div>';
+    h += '<table class="recap-table"><thead><tr><th>题</th><th>首次 AC</th><th>该题失败</th><th>CE</th><th>过题队数</th></tr></thead><tbody>';
+    value.problems.forEach(function (p) {
+      h += '<tr><td>' + esc(p.label) + '</td><td>' + (p.firstAcAtMs == null ? '—' : esc(VP.fmtClock(p.firstAcAtMs))) +
+        '</td><td>' + p.failedCount + '</td><td>' + p.ceCount + '</td><td>' + p.solvedTeams + '</td></tr>';
+    });
+    h += '</tbody></table>';
+    if (value.slowestFirstAc) {
+      h += '<div class="recap-note">最慢的首次 AC：' + esc(value.slowestFirstAc.label) + ' 题 @ ' + esc(VP.fmtClock(value.slowestFirstAc.atMs)) + '</div>';
+    } else {
+      h += '<div class="recap-note">本场还没有首次 AC。</div>';
+    }
+    if (mode === '3h') {
+      var delta = value.threeHourDelta;
+      h += '<div class="recap-reference">3 小时折算参考：<b>' + value.threeHourPenalty + '</b> 分钟（与当前总罚时差 <b>' +
+        (delta > 0 ? '+' : '') + delta + '</b>）；仅参考，不参与排名。</div>';
+    }
+    if (!value.my) {
+      h += '<div class="recap-my">未设置我的队伍，暂无我的名次变化。</div>';
+    } else if (!value.my.hasRecords) {
+      h += '<div class="recap-my">还没有我的记录。</div>';
+    } else if (!value.my.rankTrack.length) {
+      h += '<div class="recap-my">没有可比较的过题记录。</div>';
+    } else {
+      var steps = value.my.rankTrack.map(function (x) { return '第 ' + x.rank + ' 名 @ ' + VP.fmtClock(x.atMs); }).join(' → ');
+      h += '<div class="recap-my">我的名次：' + esc(steps) + '；当前终局：<b>' +
+        (value.my.rank == null ? '—' : '第 ' + value.my.rank + ' 名') + '</b></div>';
+    }
+    return h;
+  }
+
+  function toggleRecap() {
+    state.recapOpen = !state.recapOpen;
+    renderRecap();
+  }
+
+  function renderRecap() {
+    if (!els.recap) return;
+    if (!state.finished || !state.standings || !state.view) {
+      els.recap.hidden = true;
+      if (recapCache.standings || recapCache.view || recapCache.value) {
+        recapCache = { standings: null, view: null, myTeamId: null, onlyOfficial: null, value: undefined };
+      }
+      recapRenderedValue = null;
+      return;
+    }
+    var value;
+    if (recapCache.standings === state.standings && recapCache.view === state.view &&
+        recapCache.myTeamId === state.myTeamId && recapCache.onlyOfficial === state.officialOnly && recapCache.value) {
+      value = recapCache.value;
+    } else {
+      value = VPRecap.build({
+        finished: true, standings: state.standings, view: state.view, elapsedMs: state.elapsed,
+        myTeamId: state.myTeamId, myHasRecords: state.myRuns.length > 0, onlyOfficial: state.officialOnly
+      });
+      recapCache = { standings: state.standings, view: state.view, myTeamId: state.myTeamId, onlyOfficial: state.officialOnly, value: value || undefined };
+    }
+    if (!value) {
+      els.recap.hidden = true;
+      els.recapBody.innerHTML = '';
+      if (els.recapRange) els.recapRange.textContent = '';
+      recapRenderedValue = null;
+      return;
+    }
+    els.recap.hidden = false;
+    var open = !!state.recapOpen;
+    els.recapBody.hidden = !open;
+    els.recapToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    els.recapToggle.textContent = open ? '收起' : '展开';
+    if (els.recapRange) els.recapRange.textContent = value.range === 'official' ? '只看正式队伍' : '全部队伍';
+    if (recapRenderedValue !== value) {
+      els.recapBody.innerHTML = recapHtml(value, state.mode);
+      recapRenderedValue = value;
+    }
   }
 
   function bindEvents() {
@@ -1711,6 +2058,16 @@ function updateStatus() {
     $('#btnHelp').addEventListener('click', function () { openModal('#helpOverlay'); renderTimeCurve(null); });
     $('#btnMyTeam').addEventListener('click', openMyTeam);
     $('#drawerClose').addEventListener('click', closeDrawer);
+    $('#myBarJump').addEventListener('click', jumpToMyRow);
+    $('#myBarRecord').addEventListener('click', function () {
+      if (!state.myTeam) openMyTeam();
+      else openRecordModal();
+    });
+    $('#myBarTodo').addEventListener('click', function () {
+      runMyBarAction(this.dataset.kind || 'record');
+    });
+    $('#myBarToggle').addEventListener('click', toggleMyBar);
+    $('#recapToggle').addEventListener('click', toggleRecap);
     $('#resumeContinue').addEventListener('click', continueTraining);
     $('#resumeDiscard').addEventListener('click', function () {
       if (!confirm('放弃这次未完成的训练进度？已保存的个人提交记录不会删除。')) return;
@@ -1975,7 +2332,7 @@ function updateStatus() {
   function loadQojJobs() {
     try {
       var raw = JSON.parse(localStorage.getItem(QOJ_PENDING_KEY) || '{}');
-      if (!raw || raw.schema !== 2 || !Array.isArray(raw.jobs)) { qojJobs = []; return; }
+      if (!raw || raw.schema !== 2 || !Array.isArray(raw.jobs)) { qojJobs = []; renderMyBar(); return; }
       qojJobs = raw.jobs.filter(function (j) {
         return j && j.jobId && (j.state === 'prepared' || j.state === 'submit_error' || j.state === 'polling' ||
           j.state === 'retry_wait' || j.state === 'needs_review');
@@ -1987,12 +2344,14 @@ function updateStatus() {
         return j;
       });
     } catch (e) { qojJobs = []; }
+    renderMyBar();
   }
 
   function saveQojJobs() {
     try {
       localStorage.setItem(QOJ_PENDING_KEY, JSON.stringify({ schema: 2, jobs: qojJobs }));
     } catch (e) { reportStorageError(e); }
+    renderMyBar();
   }
 
   function qojJobStateText(job) {
@@ -2006,14 +2365,14 @@ function updateStatus() {
 
   function renderPendingJobsHtml() {
     if (!qojJobs.length) return '';
-    var html = '<div class="dt-section"><h4>QOJ 待查 · ' + qojJobs.length + '</h4><div class="mt-list">';
+    var html = '<div class="dt-section" id="pendingJobsSection"><h4>QOJ 待查 · ' + qojJobs.length + '</h4><div class="mt-list">';
     qojJobs.forEach(function (job) {
       var canRetry = job.submissionId && (job.state === 'needs_review' || job.state === 'retry_wait');
       html += '<div class="mt-item pending-job-item"><span class="mi-t">' + esc(VP.fmtClock(job.submitElapsedMs)) + '</span>' +
         '<span class="mi-p">' + esc(job.problemLabel || '?') + '</span>' +
         '<span class="mi-s" style="flex:1;text-align:right">' + esc(qojJobStateText(job)) + '</span>' +
         (canRetry ? '<button class="btn tiny ghost" data-retryjob="' + esc(job.jobId) + '">重试查询</button>' : '') +
-        '<button class="icon-btn" data-dismissjob="' + esc(job.jobId) + '" title="放弃本地跟踪">✕</button></div>';
+        '<button class="icon-btn" data-dismissjob="' + esc(job.jobId) + '" title="放弃本地跟踪" aria-label="放弃跟踪这份提交">✕</button></div>';
     });
     return html + '</div></div>';
   }
@@ -2232,7 +2591,7 @@ function updateStatus() {
     if (sig === editorialShown) return;
     editorialShown = sig;
     btn.hidden = !linked;
-    if (!linked) { btn.removeAttribute('title'); return; }
+    if (!linked) { btn.removeAttribute('title'); renderMyBar(); return; }
     if (url) {
       btn.textContent = '查看题解';
       btn.title = '在默认浏览器打开：' + (c.editorial.text || '比赛题解');
@@ -2246,6 +2605,7 @@ function updateStatus() {
       btn.title = '还没找到题解；点一下重试';
       btn.removeAttribute('disabled');
     }
+    renderMyBar();
   }
 
   async function openEditorial(e) {
@@ -2704,6 +3064,7 @@ function updateStatus() {
         b.addEventListener('click', function () {
           var dq = $('#dataQoj');
           if (dq) dq.value = b.dataset.url;
+          syncDataQojSummary();
           $('#qojPicker').hidden = true;
           toast('已选 QOJ 比赛 ' + b.dataset.url.replace(/^https?:\/\/qoj\.ac\/contest\//, '#'), 'ok');
         });
@@ -2818,6 +3179,7 @@ function updateStatus() {
     } else {
       $('#boardPicker').hidden = true;
     }
+    syncDataQojSummary();
   }
 
   function qojUrlOf(raw) {
@@ -2983,5 +3345,25 @@ window.VPApp = {
     _tick: tick,
     _setPlaying: setPlaying,
     _seekTo: seekTo,
+    _toast: toast,
+    _notify: notify,
+    _noticeCenter: noticeCenter,
+    _renderNotices: renderNotices,
+    _renderMyBar: renderMyBar,
+    _renderRecap: renderRecap,
+    _toggleMyBar: toggleMyBar,
+    _toggleRecap: toggleRecap,
+    _runMyBarAction: runMyBarAction,
+    _jumpToMyRow: jumpToMyRow,
+    _deleteMyRun: deleteMyRun,
+    _undoLastDeleted: undoLastDeleted,
+    _loadQojJobs: loadQojJobs,
+    _saveQojJobs: saveQojJobs,
+    _openDrawer: openDrawer,
+    _closeDrawer: closeDrawer,
+    _openModal: openModal,
+    _closeModal: closeModal,
+    _setMode: setMode,
+    _syncDataQojSummary: syncDataQojSummary,
   };
 })();

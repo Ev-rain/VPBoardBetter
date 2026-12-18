@@ -23,5 +23,38 @@ ok(qoj.includes('async function resumeSession') && qoj.includes('authenticated: 
 ok(server.includes("const VERSION = '2.0.0'") && pkg.version === '2.0.0', '服务与工程版本均为 2.0.0');
 ok(html.indexOf('一分钟上手') > 0 && html.indexOf('<summary>规则与显示口径</summary>') > 0 &&
   html.indexOf('一分钟上手') < html.indexOf('<h3>快捷键</h3>') && html.indexOf('<h3>快捷键</h3>') < html.indexOf('<summary>规则与显示口径</summary>'), '说明首屏先上手/快捷键，规则折叠');
+
+// —— 本轮 UX 工程追加的静态结构断言（不删改上面的旧断言）——
+const order = ['core.js', 'records.js', 'trainingbar.js', 'recap.js', 'notice.js', 'app.js'].map(x => html.indexOf('assets/' + x));
+ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), '新纯逻辑脚本 core→records→trainingbar→recap→notice→app 顺序正确');
+ok(!html.includes('id="toasts"') && !/\.toasts?\b/.test(css) && !app.includes('#toasts'), '旧 toasts 节点与样式/引用已移除（toast API 保留）');
+ok(html.includes('id="myBar"') && html.includes('id="recap"') && html.includes('id="noticeRail"') && html.includes('id="drawerNotice"'),
+  '页面有训练条 / 复盘 / rail / drawerNotice 结构');
+ok((html.match(/class="modal-notice"/g) || []).length === 4 && (html.match(/class="modal-notice"[^>]*role="alert"/g) || []).length === 4,
+  '四个模态框各有 role=alert 的 modal-notice');
+ok(html.indexOf('id="myBar"') > html.indexOf('class="filters"') && html.indexOf('id="myBar"') < html.indexOf('class="board-wrap"') &&
+  html.indexOf('id="recap"') > html.indexOf('id="myBar"') && html.indexOf('id="recap"') < html.indexOf('class="board-wrap"'),
+  '训练条与复盘位于筛选条之后、主榜之前且复盘在训练条后');
+ok(/id="myBar"[^>]*aria-label="我的训练条"/.test(html) && /id="myBarToggle"[^>]*aria-expanded="true"/.test(html) &&
+  /id="myBarRecord"[^>]*>记录提交</.test(html) && /id="myBarTodo"[^>]*hidden/.test(html),
+  '训练条有可读 aria、展开初始态与记录/待办按钮');
+ok(/id="btnHelp"[^>]*aria-label="快捷键与说明"/.test(html) && /id="drawerClose"[^>]*aria-label="关闭抽屉"/.test(html) &&
+  (html.match(/class="icon-btn" data-close title="关闭" aria-label="关闭"/g) || []).length === 4,
+  '纯图标帮助/抽屉/弹窗关闭按钮有 aria-label');
+ok(/id="drawerNotice"[^>]*role="status"/.test(html) && /id="noticeRail"[^>]*role="status"/.test(html) &&
+  html.indexOf('id="noticeRail"') < html.indexOf('class="statusbar"'), '通知 rail 在状态栏上方，抽屉通知有状态语义');
+ok(/<details[^>]*id="dataQojDetails"[^>]*>[\s\S]*?id="dataQoj"[\s\S]*?id="btnDataQojDetect"[\s\S]*?id="btnDataQojPick"[\s\S]*?<\/details>/.test(html),
+  'QOJ 关联控件包进 details，三个原控件 id 仍在');
+ok(/id="dataQojDetails"/.test(html) && !/id="dataQojDetails"[^>]*\bopen\b/.test(html) && html.includes('id="dataQojSummary"'),
+  'QOJ 关联默认折叠且有摘要');
+ok(app.includes('<button class="btn primary" id="myRecord">记录提交</button>') && app.includes('<details class="mt-more"><summary>更多设置</summary>') &&
+  app.includes('id="myChange"') && app.includes('id="myReference"'), '抽屉记录按钮保持 primary，改名/参照进入次级更多设置');
+ok(css.includes(':focus-visible') && css.includes('outline: 2px solid var(--focus-ring)') &&
+  css.includes('prefers-reduced-motion: reduce'), 'CSS 有可见键盘焦点环与 reduced-motion 覆盖');
+ok(css.includes('--surface-0') && css.includes('--text-tertiary') && css.includes('--focus-ring') && css.includes('--surface-raised'),
+  'CSS 定义角色 token');
+ok(!/\.topbar::after\s*\{[^}]*linear-gradient/.test(css) && !/\.brand-text strong\s*\{[^}]*background-clip:\s*text/.test(css) &&
+  !/\.play-btn\s*\{[^}]*radial-gradient/.test(css) && !/\.badge-freeze\s*\{[^}]*animation:\s*pulse/.test(css),
+  '顶栏/品牌/播放/封榜的指定装饰噪声已收敛');
 console.log(failed ? '\n失败 ' + failed + ' 项' : '\n全部通过 ✓');
 process.exit(failed ? 1 : 0);

@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+/* 开发用真实浏览器行为冒烟（headless Edge + 现有 server + CDP，无 npm 依赖）：
+   node tools/ux-smoke.js
+   从临时 profile 打开真实页面，走训练条设置队伍→记录→校验错误→删除→关抽屉→
+   在 rail 撤销→搜索跳行→官方筛选→结束复盘/折叠。只用于本机验收，不进默认测试数组。 */
+'use strict';
+const assert = require('assert');
+const bench = require('./bench-ux.js');
+
+const BASE = '/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let failed = 0, server, browser;
+function ok(cond, msg, extra) {
+  if (cond) console.log('  ✓ ' + msg);
+  else { failed++; console.log('  ✗ ' + msg + (extra !== undefined ? '  → ' + JSON.stringify(extra) : '')); }
+}
+async function main() {
+  server = await bench.startServer();
+  browser = await bench.launchBrowser();
+  const cdp = browser.cdp;
+  const origin = 'http://127.0.0.1:' + server.port;
+  const ev = (expr) => bench.evaluate(cdp, expr, true, 30000);
+  const noError = async function (label) {
+    const err = await ev('document.documentElement.dataset.error || ""');
+    ok(!err, label + '：无脚本运行时错误', err);
+  };
+  await bench.setViewport(cdp, 1440, 900, 1);
+  await bench.navigate(cdp, origin + BASE + '&t=3600', true, 60000);
+  await bench.settleFrames(cdp);
+  let r = await ev(`(function(){
+    var bar=document.getElementById('myBar'), b=bar.getBoundingClientRect();
+    return {hidden:bar.hidden,height:b.height,scrollWidth:document.documentElement.scrollWidth,innerWidth:innerWidth,
+      team:document.getElementById('myBarTeam').textContent,todoHidden:document.getElementById('myBarTodo').hidden,
+      todo:document.getElementById('myBarTodo').textContent,recordHidden:document.getElementById('myBarRecord').hidden};
+  })()`);
+  ok(!r.hidden && r.height >= 30 && r.height <= 48 && r.scrollWidth <= r.innerWidth + 1, '1440×900：训练条单行且不横向溢出', r);
+  ok(r.team === '未设置我的队伍' && !r.todoHidden && r.todo === '设置我的队伍' && r.recordHidden, '1440×900：无队伍时显示设置待办/破折号且隐藏记录按钮', r);
+  await bench.setViewport(cdp, 926, 768, 1);
+  await sleep(150);
+  await bench.settleFrames(cdp);
+  r = await ev(`(function(){
+    var bar=document.getElementById('myBar'), b=bar.getBoundingClientRect();
+    return {height:b.height,barScroll:bar.scrollWidth,barClient:bar.clientWidth,docScroll:document.documentElement.scrollWidth,innerWidth:innerWidth};
+  })()`);
+  ok(r.height >= 30 && r.height <= 48 && r.barScroll <= r.barClient + 1 && r.docScroll <= r.innerWidth + 1, '926×768：训练条单行、整页不横向溢出', r);
+  await bench.setViewport(cdp, 1440, 900, 1);
+  await sleep(120);
+  await noError('初始加载');
+
+  await ev(`document.getElementById('myBarTodo').click()`);
+  await sleep(80);
+  r = await ev(`({open:!document.getElementById('drawer').hidden,title:document.getElementById('drawerTitle').textContent})`);
+  ok(r.open && r.title === '我的队伍', '待办「设置我的队伍」打开我的队伍抽屉', r);
+  await ev(`document.getElementById('myCreate').click()`);
+  await sleep(100);
+  r = await ev(`(function(){
+    var st=VPApp.state,row=st.standings.rows.find(function(x){return x.team.id===st.myTeamId;});
+    return {team:document.getElementById('myBarTeam').textContent,rank:document.getElementById('myBarRank').textContent,
+      expected:row&&String(row.rank),recordHidden:document.getElementById('myBarRecord').hidden,
+      todoHidden:document.getElementById('myBarTodo').hidden,cls:document.getElementById('myRecord').className};
+  })()`);
+  ok(r.team === '我' && r.rank === r.expected && !r.recordHidden && r.todoHidden && /btn primary/.test(r.cls),
+    '创建训练者后：条上显示真实名次、无记录 0 分；抽屉记录按钮仍是 primary', r);
+
+  await ev(`VPApp._noticeCenter.clear()`);
+  await ev(`document.getElementById('myBarRecord').click()`);
+  await sleep(60);
+  r = await ev(`({open:!document.getElementById('recordOverlay').hidden})`);
+  ok(r.open, '训练条「记录提交」一步打开记录弹窗', r);
+  await ev(`document.getElementById('btnRecordSave').click()`);
+  await sleep(60);
+  r = await ev(`(function(){
+    var ov=document.getElementById('recordOverlay'), n=ov.querySelector('.modal-notice');
+    var nf=n.getBoundingClientRect(), foot=ov.querySelector('.modal-foot').getBoundingClientRect();
+    return {hidden:n.hidden,text:n.textContent,role:n.getAttribute('role'),notOverButtons:nf.bottom<=foot.top+1};
+  })()`);
+  ok(!r.hidden && /选一道题/.test(r.text) && r.role === 'alert' && r.notOverButtons,
+    '记录校验错误显示在当前弹窗内，不覆盖弹窗按钮', r);
+  await ev(`(function(){
+    document.querySelector('#recordProblems button').click();
+    document.getElementById('recordTime').value='60';
+    document.getElementById('btnRecordSave').click();
+  })()`);
+  await sleep(160);
+  r = await ev(`(function(){
+    var st=VPApp.state;
+    return {closed:document.getElementById('recordOverlay').hidden,runs:st.myRuns.length,
+      solved:document.getElementById('myBarSolved').textContent,
+      drawerNotice:document.getElementById('drawerNotice').textContent,
+      drawerNoticeHidden:document.getElementById('drawerNotice').hidden};
+  })()`);
+  ok(r.closed && r.runs === 1 && r.solved === '1', '保存记录后条上的过题数立即与榜单一致', r);
+  ok(!r.drawerNoticeHidden && /已记录/.test(r.drawerNotice), '记录成功提示在打开的抽屉内显示', r);
+
+  await ev(`VPApp._noticeCenter.clear()`);
+  await ev(`document.querySelector('[data-delrun]').click()`);
+  await sleep(100);
+  r = await ev(`(function(){
+    var st=VPApp.state, a=document.querySelector('#drawerNotice .notice-action');
+    return {runs:st.myRuns.length,last:!!st.lastDeleted,action:!!a,label:a&&a.textContent,
+      drawerShown:!document.getElementById('drawerNotice').hidden,railHidden:document.getElementById('noticeRail').hidden};
+  })()`);
+  ok(r.runs === 0 && r.last && r.action && r.label === '撤销' && r.drawerShown && r.railHidden,
+    '删除后撤销是 drawerNotice 里的按钮，不再依赖抽屉里的 undo banner', r);
+  await ev(`document.getElementById('drawerClose').click()`);
+  await sleep(360);
+  r = await ev(`(function(){
+    var a=document.querySelector('#noticeRail .notice-action');
+    return {drawerHidden:document.getElementById('drawer').hidden,railHidden:document.getElementById('noticeRail').hidden,
+      drawerNoticeHidden:document.getElementById('drawerNotice').hidden,action:!!a,label:a&&a.textContent};
+  })()`);
+  ok(r.drawerHidden && !r.railHidden && r.drawerNoticeHidden && r.action && r.label === '撤销',
+    '抽屉关闭后同一撤销仍显示在页面流内 rail，不遮挡榜行', r);
+  await ev(`document.querySelector('#noticeRail .notice-action').click()`);
+  await sleep(120);
+  r = await ev(`(function(){
+    var st=VPApp.state;
+    return {runs:st.myRuns.length,last:!!st.lastDeleted,solved:document.getElementById('myBarSolved').textContent,
+      undoStill:!!document.querySelector('#noticeRail .notice-action'),text:document.getElementById('noticeRail').textContent,
+      railBottom:document.getElementById('noticeRail').getBoundingClientRect().bottom,
+      statusTop:document.querySelector('.statusbar').getBoundingClientRect().top};
+  })()`);
+  ok(r.runs === 1 && !r.last && r.solved === '1' && !r.undoStill && /已撤销删除/.test(r.text),
+    '关抽屉后点击 rail 撤销成功，记录与训练条数字恢复，撤销按钮移除', r);
+  ok(r.railBottom <= r.statusTop + 1, 'rail 位于状态栏上方（布局流内，不是 fixed）', r);
+
+  await ev(`(function(){
+    var s=document.getElementById('search'); s.value='__ux_no_match__';
+    s.dispatchEvent(new Event('input',{bubbles:true}));
+  })()`);
+  await sleep(100);
+  r = await ev(`(function(){var st=VPApp.state;return {hidden:st.rowCache.get(st.myTeamId).tr.hidden};})()`);
+  ok(r.hidden, '搜索无匹配后我的行被隐藏', r);
+  await ev(`document.getElementById('myBarJump').click()`);
+  await sleep(250);
+  r = await ev(`(function(){
+    var st=VPApp.state,row=st.rowCache.get(st.myTeamId).tr;
+    return {search:document.getElementById('search').value,hidden:row.hidden,jump:row.classList.contains('jump-target'),
+      scrollTop:document.getElementById('boardWrap').scrollTop};
+  })()`);
+  ok(r.search === '' && !r.hidden && r.jump, '点训练条先清搜索并开始高亮/滚动', r);
+  await sleep(1500);
+  r = await ev(`(function(){
+    var st=VPApp.state,row=st.rowCache.get(st.myTeamId).tr;
+    var wr=document.getElementById('boardWrap').getBoundingClientRect(), rr=row.getBoundingClientRect();
+    return {visible:rr.bottom>wr.top&&rr.top<wr.bottom,scrollTop:document.getElementById('boardWrap').scrollTop,
+      rowTop:rr.top,rowBottom:rr.bottom,wrapTop:wr.top,wrapBottom:wr.bottom};
+  })()`);
+  ok(r.visible, '平滑滚动结束后我的行位于可视区域（居中）', r);
+
+  await ev(`(function(){
+    var c=document.getElementById('officialOnly'); c.checked=true;
+    c.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  await sleep(160);
+  r = await ev(`(function(){
+    var st=VPApp.state,row=st.standings.rows.find(function(x){return x.team.id===st.myTeamId;});
+    return {official:st.officialOnly,bar:document.getElementById('myBarRank').textContent,expected:row&&String(row.rank)};
+  })()`);
+  ok(r.official && r.bar === r.expected, '勾只看正式队伍后训练条名次来自新 standings', r);
+  await noError('训练中交互');
+
+  await bench.navigate(cdp, origin + BASE + '&t=10800', true, 60000);
+  await bench.settleFrames(cdp);
+  await sleep(150);
+  r = await ev(`(function(){
+    var rc=document.getElementById('recap'), body=document.getElementById('recapBody'), board=document.getElementById('boardWrap');
+    var rb=rc.getBoundingClientRect(), bb=board.getBoundingClientRect();
+    return {hidden:rc.hidden,bodyHidden:body.hidden,noOverlap:rb.bottom<=bb.top+1,boardHeight:bb.height,
+      text:body.textContent.slice(0,900),toggle:document.getElementById('recapToggle').textContent,
+      aria:document.getElementById('recapToggle').getAttribute('aria-expanded'),team:document.getElementById('myBarTeam').textContent};
+  })()`);
+  ok(!r.hidden && !r.bodyHidden && r.noOverlap && r.boardHeight > 80, '到终点默认展开复盘，普通流内不遮挡主榜且主榜仍可见', r);
+  ok(/总过题/.test(r.text) && /总罚时/.test(r.text) && /仅参考，不参与排名/.test(r.text) && /我的名次/.test(r.text),
+    '复盘展示总计/3小时折算参考/我的名次变化', r.text.slice(0, 300));
+  ok(r.team === '我' && r.toggle === '收起' && r.aria === 'true', '结束后我的训练条仍显示我，复盘展开态 aria 同步', r);
+  await ev(`document.getElementById('recapToggle').click()`);
+  await sleep(60);
+  r = await ev(`(function(){return {recapHidden:document.getElementById('recap').hidden,bodyHidden:document.getElementById('recapBody').hidden,
+    toggle:document.getElementById('recapToggle').textContent,aria:document.getElementById('recapToggle').getAttribute('aria-expanded'),
+    boardHeight:document.getElementById('boardWrap').getBoundingClientRect().height};})()`);
+  ok(!r.recapHidden && r.bodyHidden && r.toggle === '展开' && r.aria === 'false' && r.boardHeight > 80,
+    '收起复盘只隐藏主体，标题行保留且主榜恢复空间', r);
+  await ev(`document.getElementById('recapToggle').click()`);
+  await sleep(60);
+  r = await ev(`({bodyHidden:document.getElementById('recapBody').hidden,toggle:document.getElementById('recapToggle').textContent})`);
+  ok(!r.bodyHidden && r.toggle === '收起', '复盘可再次展开', r);
+
+  await ev(`document.getElementById('btnData').click()`);
+  await sleep(80);
+  r = await ev(`(function(){
+    var d=document.getElementById('dataQojDetails'), s=document.getElementById('dataQojSummary');
+    return {open:d.open,summary:s.textContent,modalNoticeHidden:document.querySelector('#dataOverlay .modal-notice').hidden};
+  })()`);
+  ok(r.open === false && r.summary === '未关联', '数据源弹窗 QOJ 关联默认折叠，摘要为未关联', r);
+  await noError('结束后复盘/数据源');
+  console.log(failed ? ('\n失败 ' + failed + ' 项') : '\n全部通过 ✓');
+}
+main().catch(e => { failed++; console.error('UX smoke fatal:', e.stack || e.message || e); })
+  .finally(async function () {
+    try { await bench.closeBrowser(browser); } catch (_) {}
+    try { await bench.stopServer(server); } catch (_) {}
+    process.exit(failed ? 1 : 0);
+  });

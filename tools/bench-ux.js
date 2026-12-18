@@ -877,4 +877,7 @@ async function main() {
     largeSamples: args['large-samples'] ? Math.max(1, +args['large-samples']) : 5
   });
 }
-main().catch(e => { console.error(e.stack || e.message || e); process.exit(1); });
+if (require.main === module) {
+  main().catch(e => { console.error(e.stack || e.message || e); process.exit(1); });
+}
+module.exports = { startServer, stopServer, launchBrowser, closeBrowser, setViewport, navigate, evaluate, settleFrames, waitReady };
