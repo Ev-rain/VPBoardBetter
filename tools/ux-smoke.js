@@ -79,6 +79,14 @@ async function main() {
   })()`);
   ok(r.left >= 10 && r.right <= r.innerWidth - 10 && r.scroll <= r.client + 1 && r.h <= 84 && r.boardH > 200 && r.docScroll <= r.innerWidth + 1,
     '926×768：控制台卡片不溢出、不挤掉主榜可用高度', r);
+  r = await ev(`(function(){
+    var wrap=document.getElementById('boardWrap');
+    var heights=[].slice.call(document.querySelectorAll('#boardBody tr')).slice(0,15).map(function(tr){return tr.getBoundingClientRect().height;});
+    return {docScroll:document.documentElement.scrollWidth,innerWidth:innerWidth,wrapScroll:wrap.scrollWidth,wrapClient:wrap.clientWidth,heights:heights};
+  })()`);
+  ok(r.docScroll <= r.innerWidth + 1 && r.wrapScroll > r.wrapClient && r.heights.length >= 10 &&
+    r.heights.every(function(h){return h >= 42 && h <= 46;}),
+    'P2 926：横向滚动只发生在榜内、行高维持 42–46px', r);
   await bench.setViewport(cdp, 1440, 900, 1);
   await sleep(120);
   await noError('初始加载');
@@ -107,6 +115,41 @@ async function main() {
     'P1 1440：进度填充与当前模式使用品牌黄', {fill:r.fillBg,on:r.onBg,onColor:r.onColor});
   ok(isRgb(r.primaryBg,255,201,60) && isRgb(r.primaryColor,26,19,0), 'P1 1440：.btn.primary 为品牌黄深字', {bg:r.primaryBg,color:r.primaryColor});
   ok(r.searchH >= 34 && r.chkRadius >= 999 && r.chkBg && r.chkBg.a > 0 && r.stage, 'P1 1440：筛选工具行与舞台底生效', {searchH:r.searchH,chkRadius:r.chkRadius,chkBg:r.chkBg,stage:r.stage});
+
+  /* —— 视觉升级 P2：记分牌表格（只追加）—— */
+  r = await ev(`(function(){
+    function rgba(c){var m=/rgba?\\(([^)]+)\\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(function(x){return parseFloat(x);});return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1};}
+    function cs(el){return getComputedStyle(el);}
+    var rows=[].slice.call(document.querySelectorAll('#boardBody tr')).filter(function(tr){return !tr.hidden;}).slice(0,15);
+    var heights=rows.map(function(tr){return tr.getBoundingClientRect().height;});
+    var ac=document.querySelector('#boardBody .cell.ac:not(.first)');
+    var first=document.querySelector('#boardBody .cell.ac.first');
+    var wa=document.querySelector('#boardBody .cell.wa');
+    var wrong=document.querySelector('#boardBody .cell.ac .a-wrong');
+    var th=document.querySelector('#board thead th');
+    var even=document.querySelector('#boardBody tr:nth-child(2)');
+    var name=document.querySelector('#boardBody .team-name');
+    return {heights:heights,tableLayout:cs(document.getElementById('board')).tableLayout,
+      thPos:cs(th).position,thBorder:cs(th).borderBottomColor,
+      acBg:ac&&rgba(cs(ac).backgroundColor),acColor:ac&&rgba(cs(ac).color),acShadow:ac&&cs(ac).boxShadow,
+      firstBg:first&&rgba(cs(first).backgroundColor),firstShadow:first&&cs(first).boxShadow,
+      waBg:wa&&rgba(cs(wa).backgroundColor),waColor:wa&&rgba(cs(wa).color),wrong:wrong&&wrong.textContent,
+      evenBg:even&&rgba(cs(even).backgroundColor),teamSize:name&&parseFloat(cs(name).fontSize),
+      solvedSize:parseFloat(cs(document.querySelector('#boardBody .solved-cell')).fontSize),
+      penaltySize:parseFloat(cs(document.querySelector('#boardBody .penalty-cell')).fontSize),
+      cellSize:ac&&parseFloat(cs(ac).fontSize)};
+  })()`);
+  ok(r.tableLayout === 'fixed' && r.thPos === 'sticky' && r.thBorder === 'rgb(42, 60, 80)' &&
+    r.heights.length >= 10 && r.heights.every(function(h){return h >= 42 && h <= 46;}) && r.evenBg && r.evenBg.a === 0,
+    'P2 1440：表头 sticky/强底线、行高 42–46px、去掉斑马纹', r);
+  ok(r.acBg && r.acBg.a <= 0.12 && r.acBg.g > r.acBg.r && r.acColor && r.acColor.g > 180 && r.acShadow === 'none',
+    'P2 1440：普通 AC 格为绿色数字 + 轻底，不再是实心绿块', r);
+  ok(r.firstBg && ((r.firstBg.a > r.acBg.a) || (r.firstShadow && r.firstShadow !== 'none')),
+    'P2 1440：一血格仍有可见强调', {firstBg:r.firstBg,firstShadow:r.firstShadow,acBg:r.acBg});
+  ok(r.waBg && r.waBg.a <= 0.10 && r.waColor && r.waColor.r > 200 && r.wrong && r.wrong.indexOf('+') >= 0,
+    'P2 1440：WA 只保留很轻失败态，+N 仍可见', r);
+  ok(r.teamSize >= 13.5 && r.solvedSize >= 14 && r.penaltySize >= 13.5 && r.cellSize >= 13,
+    'P2 1440：队名/过题/罚时/题格字号重新分层', {team:r.teamSize,solved:r.solvedSize,penalty:r.penaltySize,cell:r.cellSize});
   r = await ev(`(function(){
     document.body.classList.add('hosted');
     var top=document.querySelector('.topbar').getBoundingClientRect(), h=document.getElementById('contestName').getBoundingClientRect(), a=document.querySelector('.top-actions').getBoundingClientRect();
@@ -117,6 +160,15 @@ async function main() {
   })()`);
   ok(r.topH >= 64 && r.titleH > 0 && r.headRight <= r.actionsLeft + 1 && r.pad === '0px' && r.border === '0px',
     'P1 hosted：隐藏品牌后赛事标题不重叠且左侧无残留竖线', r);
+
+  /* —— 视觉升级 P2：我的训练条身份条（只追加）—— */
+  r = await ev(`(function(){
+    function rgba(c){var m=/rgba?\\(([^)]+)\\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(function(x){return parseFloat(x);});return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1};}
+    var bar=document.getElementById('myBar'), b=bar.getBoundingClientRect(), before=getComputedStyle(bar,'::before');
+    return {height:b.height,pseudoW:before.width,pseudoBg:rgba(before.backgroundColor),noTeam:bar.classList.contains('no-team'),team:document.getElementById('myBarTeam').textContent};
+  })()`);
+  ok(r.height >= 42 && r.height <= 48 && r.pseudoW === '3px' && r.pseudoBg && r.pseudoBg.r === 255 && r.pseudoBg.g === 201 && r.noTeam && r.team === '未设置我的队伍',
+    'P2 1440：无队伍时身份条 42–48px，左侧 3px 品牌黄竖条', r);
 
   await ev(`document.getElementById('myBarTodo').click()`);
   await sleep(80);
@@ -132,6 +184,30 @@ async function main() {
   })()`);
   ok(r.team === '我' && r.rank === r.expected && !r.recordHidden && r.todoHidden && /btn primary/.test(r.cls),
     '创建训练者后：条上显示真实名次、无记录 0 分；抽屉记录按钮仍是 primary', r);
+  r = await ev(`(function(){
+    function rgba(c){var m=/rgba?\\(([^)]+)\\)/.exec(c||'');if(!m)return null;var p=m[1].split(',').map(function(x){return parseFloat(x);});return {r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1};}
+    var bar=document.getElementById('myBar'), rec=document.getElementById('myBarRecord');
+    var rs=getComputedStyle(rec), bs=getComputedStyle(bar);
+    return {height:bar.getBoundingClientRect().height,recordBg:rgba(rs.backgroundColor),recordColor:rgba(rs.color),
+      rankSize:parseFloat(getComputedStyle(document.getElementById('myBarRank')).fontSize),
+      penaltySize:parseFloat(getComputedStyle(document.getElementById('myBarPenalty')).fontSize),
+      rankWeight:parseInt(getComputedStyle(document.getElementById('myBarRank')).fontWeight,10)||400,
+      barOverflow:bar.scrollWidth-bar.clientWidth};
+  })()`);
+  ok(r.height >= 42 && r.height <= 48 && r.recordBg && r.recordBg.r === 255 && r.recordBg.g === 201 &&
+    r.recordColor && r.recordColor.r < 40 && r.rankSize > r.penaltySize && r.rankWeight >= 600 && r.barOverflow <= 1,
+    'P2 1440：有队伍时记录按钮品牌黄，名次成为主数字', r);
+  r = await ev(`(function(){document.getElementById('myBarToggle').click();return true;})()`);
+  await sleep(40);
+  r = await ev(`(function(){
+    var bar=document.getElementById('myBar'), stat=document.querySelector('#myBar .mybar-stat');
+    return {collapsed:bar.classList.contains('collapsed'),height:bar.getBoundingClientRect().height,statDisplay:getComputedStyle(stat).display,
+      team:document.getElementById('myBarTeam').textContent,recordVisible:!document.getElementById('myBarRecord').hidden};
+  })()`);
+  ok(r.collapsed && r.height >= 42 && r.height <= 48 && r.statDisplay === 'none' && r.team === '我' && r.recordVisible,
+    'P2：折叠后只留身份与记录入口，高度不变', r);
+  await ev(`document.getElementById('myBarToggle').click()`);
+  await sleep(40);
 
   await ev(`VPApp._noticeCenter.clear()`);
   await ev(`document.getElementById('myBarRecord').click()`);
