@@ -2,7 +2,7 @@
 
 > 对应规划书：[visual-upgrade-plan-2026-12-18.md](visual-upgrade-plan-2026-12-18.md)  
 > 对应施工清单：[superpowers/plans/2026-12-18-visual-upgrade-broadcast-yellow.md](superpowers/plans/2026-12-18-visual-upgrade-broadcast-yellow.md)  
-> 分支：`feat/ux-engineering-2026-12-18`；施工起始 `12ba5d1`（页面代码基线 `636c541`）→ 最终 `d1b4cf2`。
+> 分支：`feat/ux-engineering-2026-12-18`；施工起始 `12ba5d1`（页面代码基线 `636c541`）→ 最终代码 `5acf3ee`（随后仅提交最终矩阵/预览/文档）。
 
 ## 1. 已完成范围与提交
 
@@ -14,7 +14,7 @@
 | `7e6e7b8` | P2：去色块化记分牌表格；44px 身份条训练条；P2 checkpoint |
 | `298105e` | P3：复盘 4 KPI + 构成条 + 紧凑逐题表；620px 舞台空态/恢复卡；抽屉/弹窗/字段/通知/帮助统一；P3 checkpoint |
 | `d1b4cf2` | P4：reduced-motion 全兜底；最终 84 张矩阵/对比度/预览图/性能一次对照/并排对照页/验收记录 |
-| 审查修复提交（`git log` 中本文件前一提交） | 审查 Important 修复：对比度采集计入 opacity 并补采变体；去掉 `.a-wrong` opacity 与 AC 底色块，改为纯绿字 + 下边线；重生成最终矩阵 |
+| `5acf3ee` | 审查 Important 修复：对比度采集计入 opacity 并补采变体；去掉 `.a-wrong` opacity 与 AC 底色块，改为纯绿字 + 下边线；重生成最终矩阵（`env.commit=5acf3ee, dirty=false`） |
 
 已确认口径：品牌黄升级为主操作/播放/进度/当前模式（蓝色只做焦点/信息）；按 P1/P2/P3 截图 checkpoint 推进后再做 P4。  
 未改 `assets/core.js`、`assets/records.js`、`assets/data.js`、`assets/qoj.js`、`server.js`；未新增功能入口、运行时依赖、localStorage key、schema、fetch/API。`assets/app.js` 只改 `recapHtml()` 的呈现标记。旧测试断言未删改，只追加。
@@ -93,4 +93,4 @@ Checkpoint 实看记录（作者自查，过程截图分别保留在 `visual-upg
   1. `recapHtml` 新文案省略了旧说明「仅过题格失败 / CE 不计罚时、不占格」，可在 `.recap-minor` 补回简短限定。
   2. `test-app.js` 仅断言复盘 KPI/构成条结构，未断言具体数值、条宽比例与零罚时 fixture。
   3. `tr.my-team:hover` / `tr.reference-team:hover` 被同权重行底色压住，hover 反馈不明显（纯观感）。
-- **证据溯源 Minor 已处理**：旧最终矩阵的 `screenshots.json.env.commit=298105e, dirty=true`（生成于 P4 提交前）；修复后先在干净树提交代码/文档，再重新生成最终矩阵，使 `env.commit` 对应当前代码提交且 `dirty=false`。最终值见新 `screenshots.json.env`。
+- **证据溯源 Minor 已处理**：旧最终矩阵的 `screenshots.json.env.commit=298105e, dirty=true`（生成于 P4 提交前）；修复后先在干净树提交代码/文档，再重新生成最终矩阵，使 `env.commit=5acf3ee` 对应当前代码提交且 `dirty=false`。最终值见新 `screenshots.json.env`。

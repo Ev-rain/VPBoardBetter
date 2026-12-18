@@ -16,6 +16,7 @@ node tools/bench-ux.js --screens \
 - `ux-bench-2`：2 个视口（1440×900、926×768）× 3 个 DPR（1 / 1.25 / 1.5）× 14 个状态 = **84 张 PNG**。
 - 84/84 条 `stateProof.ok = true`；`seed` 仍是临时 profile 里的真实 UI 使用态：创建我的队伍 → 记录 A 题 AC @ 60 分钟 → 保存；`undo` 在关闭抽屉后 8 秒窗口内截图。
 - 最终矩阵在 P4 之后重新生成；`screenshots.json` 记录 `env.commit`、每张图的 `seed`、`stateProof`、`actual`。
+- 最终矩阵生成时 `screenshots.json.env.commit = 5acf3ee`、`dirty = false`；该提交为审查 Important 修复后的干净树，随后只有矩阵/预览/文档再提交。
 - 状态：`intro / resume / mid / mid-my / full / freeze / finished / my / record / undo / data / data-qoj / help / help-more`。
 
 README 预览图来自本目录：`docs/preview.png` ← `1440x900-z100-full.png`；`docs/preview-3h.png` ← `1440x900-z100-mid.png`。

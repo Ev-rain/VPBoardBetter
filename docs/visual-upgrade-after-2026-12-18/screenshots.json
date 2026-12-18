@@ -2,14 +2,14 @@
   "schema": 2,
   "scriptVersion": "ux-bench-2",
   "env": {
-    "date": "2026-12-18T16:15:54.999Z",
+    "date": "2026-12-18T16:59:37.159Z",
     "machine": "CPRcomputer",
     "cpu": "AMD Ryzen 9 7940HX with Radeon Graphics",
     "cpuCount": 32,
     "memoryGB": 15.2,
     "os": "Windows_NT 10.0.26300 x64",
-    "commit": "298105e",
-    "dirty": true,
+    "commit": "5acf3ee",
+    "dirty": false,
     "scriptVersion": "ux-bench-2",
     "browser": "Edg/159.0.4402.55",
     "browserUserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
@@ -162,7 +162,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "resume",
@@ -212,7 +212,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid",
@@ -262,7 +262,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid-my",
@@ -312,7 +312,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "full",
@@ -362,7 +362,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "freeze",
@@ -412,7 +412,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "finished",
@@ -462,7 +462,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "my",
@@ -512,7 +512,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "record",
@@ -562,7 +562,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "undo",
@@ -612,7 +612,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data",
@@ -662,7 +662,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data-qoj",
@@ -712,7 +712,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help",
@@ -762,7 +762,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help-more",
@@ -812,7 +812,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "intro",
@@ -862,7 +862,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "resume",
@@ -912,7 +912,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid",
@@ -962,7 +962,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid-my",
@@ -1012,7 +1012,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "full",
@@ -1062,7 +1062,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "freeze",
@@ -1112,7 +1112,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "finished",
@@ -1162,7 +1162,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "my",
@@ -1212,7 +1212,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "record",
@@ -1262,7 +1262,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "undo",
@@ -1312,7 +1312,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data",
@@ -1362,7 +1362,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data-qoj",
@@ -1412,7 +1412,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help",
@@ -1462,7 +1462,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help-more",
@@ -1512,7 +1512,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "intro",
@@ -1562,7 +1562,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "resume",
@@ -1612,7 +1612,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid",
@@ -1662,7 +1662,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid-my",
@@ -1712,7 +1712,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "full",
@@ -1762,7 +1762,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "freeze",
@@ -1812,7 +1812,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "finished",
@@ -1862,7 +1862,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "my",
@@ -1912,7 +1912,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "record",
@@ -1962,7 +1962,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "undo",
@@ -2012,7 +2012,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data",
@@ -2062,7 +2062,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data-qoj",
@@ -2112,7 +2112,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help",
@@ -2162,7 +2162,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help-more",
@@ -2212,7 +2212,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "intro",
@@ -2262,7 +2262,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "resume",
@@ -2312,7 +2312,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid",
@@ -2362,7 +2362,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid-my",
@@ -2412,7 +2412,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "full",
@@ -2462,7 +2462,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "freeze",
@@ -2512,7 +2512,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "finished",
@@ -2562,7 +2562,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "my",
@@ -2612,7 +2612,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "record",
@@ -2662,7 +2662,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "undo",
@@ -2712,7 +2712,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data",
@@ -2762,7 +2762,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data-qoj",
@@ -2812,7 +2812,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help",
@@ -2862,7 +2862,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help-more",
@@ -2912,7 +2912,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "intro",
@@ -2962,7 +2962,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "resume",
@@ -3012,7 +3012,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid",
@@ -3062,7 +3062,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid-my",
@@ -3112,7 +3112,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "full",
@@ -3162,7 +3162,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "freeze",
@@ -3212,7 +3212,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "finished",
@@ -3262,7 +3262,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "my",
@@ -3312,7 +3312,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "record",
@@ -3362,7 +3362,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "undo",
@@ -3412,7 +3412,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data",
@@ -3462,7 +3462,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data-qoj",
@@ -3512,7 +3512,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help",
@@ -3562,7 +3562,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help-more",
@@ -3612,7 +3612,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "intro",
@@ -3662,7 +3662,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "resume",
@@ -3712,7 +3712,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid",
@@ -3762,7 +3762,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "mid-my",
@@ -3812,7 +3812,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "full",
@@ -3862,7 +3862,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "freeze",
@@ -3912,7 +3912,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "finished",
@@ -3962,7 +3962,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "my",
@@ -4012,7 +4012,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "record",
@@ -4062,7 +4062,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "undo",
@@ -4112,7 +4112,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data",
@@ -4162,7 +4162,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "data-qoj",
@@ -4212,7 +4212,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help",
@@ -4262,7 +4262,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     },
     {
       "id": "help-more",
@@ -4312,7 +4312,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "298105e"
+      "commit": "5acf3ee"
     }
   ],
   "contrast": [
@@ -4323,6 +4323,8 @@
       "fontWeight": 700,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 17.04,
@@ -4337,6 +4339,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 6.77,
@@ -4351,6 +4355,8 @@
       "fontWeight": 650,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 17.04,
@@ -4365,6 +4371,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 6.77,
@@ -4379,6 +4387,8 @@
       "fontWeight": 600,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 17.04,
@@ -4393,6 +4403,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 6.77,
@@ -4407,6 +4419,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 6.77,
@@ -4421,6 +4435,8 @@
       "fontWeight": 650,
       "color": "rgb(26, 19, 0)",
       "colorCss": "rgb(26, 19, 0)",
+      "declaredColor": "rgb(26, 19, 0)",
+      "opacity": 1,
       "worstBg": "rgb(255, 201, 60)",
       "worstBgCss": "rgb(255,201,60)",
       "contrast": 12.02,
@@ -4435,6 +4451,8 @@
       "fontWeight": 600,
       "color": "rgb(245, 196, 81)",
       "colorCss": "rgb(245, 196, 81)",
+      "declaredColor": "rgb(245, 196, 81)",
+      "opacity": 1,
       "worstBg": "rgb(35, 37, 33)",
       "worstBgCss": "rgb(35,37,33)",
       "contrast": 9.51,
@@ -4449,6 +4467,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(24, 41, 59)",
       "worstBgCss": "rgb(24,41,59)",
       "contrast": 5.35,
@@ -4463,6 +4483,8 @@
       "fontWeight": 600,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 9.45,
@@ -4477,6 +4499,8 @@
       "fontWeight": 700,
       "color": "rgb(255, 255, 0)",
       "colorCss": "rgb(255, 255, 0)",
+      "declaredColor": "rgb(255, 255, 0)",
+      "opacity": 1,
       "worstBg": "rgb(57, 66, 35)",
       "worstBgCss": "rgb(57,66,35)",
       "contrast": 9.89,
@@ -4491,6 +4515,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(24, 41, 59)",
       "worstBgCss": "rgb(24,41,59)",
       "contrast": 5.35,
@@ -4505,6 +4531,8 @@
       "fontWeight": 600,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(24, 41, 59)",
       "worstBgCss": "rgb(24,41,59)",
       "contrast": 13.47,
@@ -4519,6 +4547,8 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(24, 41, 59)",
       "worstBgCss": "rgb(24,41,59)",
       "contrast": 8.28,
@@ -4533,9 +4563,11 @@
       "fontWeight": 600,
       "color": "rgb(75, 209, 123)",
       "colorCss": "rgb(75, 209, 123)",
-      "worstBg": "rgb(27, 51, 63)",
-      "worstBgCss": "rgb(27,51,63)",
-      "contrast": 6.7,
+      "declaredColor": "rgb(75, 209, 123)",
+      "opacity": 1,
+      "worstBg": "rgb(24, 41, 59)",
+      "worstBgCss": "rgb(24,41,59)",
+      "contrast": 7.52,
       "large": false,
       "required": 4.5,
       "state": "mid"
@@ -4547,9 +4579,11 @@
       "fontWeight": 600,
       "color": "rgb(75, 209, 123)",
       "colorCss": "rgb(75, 209, 123)",
-      "worstBg": "rgb(27, 51, 63)",
-      "worstBgCss": "rgb(27,51,63)",
-      "contrast": 6.7,
+      "declaredColor": "rgb(75, 209, 123)",
+      "opacity": 1,
+      "worstBg": "rgb(24, 41, 59)",
+      "worstBgCss": "rgb(24,41,59)",
+      "contrast": 7.52,
       "large": false,
       "required": 4.5,
       "state": "mid"
@@ -4561,6 +4595,8 @@
       "fontWeight": 600,
       "color": "rgb(255, 115, 128)",
       "colorCss": "rgb(255, 115, 128)",
+      "declaredColor": "rgb(255, 115, 128)",
+      "opacity": 1,
       "worstBg": "rgb(45, 48, 66)",
       "worstBgCss": "rgb(45,48,66)",
       "contrast": 4.98,
@@ -4575,6 +4611,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(10, 16, 23)",
       "worstBgCss": "rgb(10,16,23)",
       "contrast": 6.93,
@@ -4589,6 +4627,8 @@
       "fontWeight": 650,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 15.85,
@@ -4603,6 +4643,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 6.29,
@@ -4617,6 +4659,8 @@
       "fontWeight": 650,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 15.85,
@@ -4631,9 +4675,27 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 6.29,
+      "large": false,
+      "required": 4.5,
+      "state": "mid"
+    },
+    {
+      "selector": ".cell.ac.first .a-wrong",
+      "text": "+1",
+      "fontSizePx": 10,
+      "fontWeight": 600,
+      "color": "rgb(75, 209, 123)",
+      "colorCss": "rgb(75, 209, 123)",
+      "declaredColor": "rgb(75, 209, 123)",
+      "opacity": 1,
+      "worstBg": "rgb(24, 41, 59)",
+      "worstBgCss": "rgb(24,41,59)",
+      "contrast": 7.52,
       "large": false,
       "required": 4.5,
       "state": "mid"
@@ -4645,6 +4707,8 @@
       "fontWeight": 650,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 17.04,
@@ -4659,6 +4723,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 6.77,
@@ -4673,6 +4739,8 @@
       "fontWeight": 700,
       "color": "rgb(255, 201, 60)",
       "colorCss": "rgb(255, 201, 60)",
+      "declaredColor": "rgb(255, 201, 60)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 12.15,
@@ -4687,6 +4755,8 @@
       "fontWeight": 700,
       "color": "rgb(255, 201, 60)",
       "colorCss": "rgb(255, 201, 60)",
+      "declaredColor": "rgb(255, 201, 60)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 12.15,
@@ -4701,6 +4771,8 @@
       "fontWeight": 650,
       "color": "rgb(26, 19, 0)",
       "colorCss": "rgb(26, 19, 0)",
+      "declaredColor": "rgb(26, 19, 0)",
+      "opacity": 1,
       "worstBg": "rgb(255, 201, 60)",
       "worstBgCss": "rgb(255,201,60)",
       "contrast": 12.02,
@@ -4715,9 +4787,27 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 10.47,
+      "large": false,
+      "required": 4.5,
+      "state": "mid-my"
+    },
+    {
+      "selector": ".board tbody tr.my-team .cell.ac",
+      "text": "60",
+      "fontSizePx": 13,
+      "fontWeight": 600,
+      "color": "rgb(75, 209, 123)",
+      "colorCss": "rgb(75, 209, 123)",
+      "declaredColor": "rgb(75, 209, 123)",
+      "opacity": 1,
+      "worstBg": "rgb(43, 54, 59)",
+      "worstBgCss": "rgb(43,54,59)",
+      "contrast": 6.32,
       "large": false,
       "required": 4.5,
       "state": "mid-my"
@@ -4729,6 +4819,8 @@
       "fontWeight": 600,
       "color": "rgb(245, 196, 81)",
       "colorCss": "rgb(245, 196, 81)",
+      "declaredColor": "rgb(245, 196, 81)",
+      "opacity": 1,
       "worstBg": "rgb(35, 37, 33)",
       "worstBgCss": "rgb(35,37,33)",
       "contrast": 9.51,
@@ -4743,6 +4835,8 @@
       "fontWeight": 600,
       "color": "rgb(245, 196, 81)",
       "colorCss": "rgb(245, 196, 81)",
+      "declaredColor": "rgb(245, 196, 81)",
+      "opacity": 1,
       "worstBg": "rgb(59, 66, 63)",
       "worstBgCss": "rgb(59,66,63)",
       "contrast": 6.32,
@@ -4757,6 +4851,8 @@
       "fontWeight": 600,
       "color": "rgb(255, 115, 128)",
       "colorCss": "rgb(255, 115, 128)",
+      "declaredColor": "rgb(255, 115, 128)",
+      "opacity": 1,
       "worstBg": "rgb(45, 48, 66)",
       "worstBgCss": "rgb(45,48,66)",
       "contrast": 4.98,
@@ -4771,9 +4867,11 @@
       "fontWeight": 600,
       "color": "rgb(75, 209, 123)",
       "colorCss": "rgb(75, 209, 123)",
-      "worstBg": "rgb(27, 51, 63)",
-      "worstBgCss": "rgb(27,51,63)",
-      "contrast": 6.7,
+      "declaredColor": "rgb(75, 209, 123)",
+      "opacity": 1,
+      "worstBg": "rgb(24, 41, 59)",
+      "worstBgCss": "rgb(24,41,59)",
+      "contrast": 7.52,
       "large": false,
       "required": 4.5,
       "state": "freeze"
@@ -4785,6 +4883,8 @@
       "fontWeight": 650,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 17.04,
@@ -4799,6 +4899,8 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 9.45,
@@ -4813,6 +4915,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 6.11,
@@ -4827,6 +4931,8 @@
       "fontWeight": 600,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 15.38,
@@ -4841,6 +4947,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 6.11,
@@ -4855,6 +4963,8 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 10.47,
@@ -4869,6 +4979,8 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 9.45,
@@ -4883,6 +4995,8 @@
       "fontWeight": 600,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 10.47,
@@ -4897,6 +5011,8 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 10.47,
@@ -4911,6 +5027,8 @@
       "fontWeight": 650,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 15.85,
@@ -4925,6 +5043,8 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 9.74,
@@ -4939,6 +5059,8 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 9.74,
@@ -4953,6 +5075,8 @@
       "fontWeight": 700,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(29, 49, 69)",
       "worstBgCss": "rgb(29,49,69)",
       "contrast": 12.16,
@@ -4967,6 +5091,8 @@
       "fontWeight": 700,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(29, 49, 69)",
       "worstBgCss": "rgb(29,49,69)",
       "contrast": 12.16,
@@ -4981,6 +5107,8 @@
       "fontWeight": 400,
       "color": "rgb(75, 209, 123)",
       "colorCss": "rgb(75, 209, 123)",
+      "declaredColor": "rgb(75, 209, 123)",
+      "opacity": 1,
       "worstBg": "rgb(23, 45, 47)",
       "worstBgCss": "rgb(23,45,47)",
       "contrast": 7.35,
@@ -4995,6 +5123,8 @@
       "fontWeight": 400,
       "color": "rgb(75, 209, 123)",
       "colorCss": "rgb(75, 209, 123)",
+      "declaredColor": "rgb(75, 209, 123)",
+      "opacity": 1,
       "worstBg": "rgb(23, 45, 47)",
       "worstBgCss": "rgb(23,45,47)",
       "contrast": 7.35,
@@ -5009,6 +5139,8 @@
       "fontWeight": 500,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 15.38,
@@ -5023,6 +5155,8 @@
       "fontWeight": 600,
       "color": "rgb(255, 201, 60)",
       "colorCss": "rgb(255, 201, 60)",
+      "declaredColor": "rgb(255, 201, 60)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 10.97,
@@ -5037,6 +5171,8 @@
       "fontWeight": 700,
       "color": "rgb(75, 209, 123)",
       "colorCss": "rgb(75, 209, 123)",
+      "declaredColor": "rgb(75, 209, 123)",
+      "opacity": 1,
       "worstBg": "rgb(25, 48, 50)",
       "worstBgCss": "rgb(25,48,50)",
       "contrast": 7.1,
@@ -5051,6 +5187,8 @@
       "fontWeight": 400,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(12, 19, 28)",
       "worstBgCss": "rgb(12,19,28)",
       "contrast": 17.04,
@@ -5065,6 +5203,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 6.11,
@@ -5079,6 +5219,8 @@
       "fontWeight": 400,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 9.74,
@@ -5093,6 +5235,8 @@
       "fontWeight": 600,
       "color": "rgb(180, 196, 212)",
       "colorCss": "rgb(180, 196, 212)",
+      "declaredColor": "rgb(180, 196, 212)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 9.74,
@@ -5107,6 +5251,8 @@
       "fontWeight": 400,
       "color": "rgb(241, 245, 250)",
       "colorCss": "rgb(241, 245, 250)",
+      "declaredColor": "rgb(241, 245, 250)",
+      "opacity": 1,
       "worstBg": "rgb(19, 30, 42)",
       "worstBgCss": "rgb(19,30,42)",
       "contrast": 15.38,
@@ -5121,6 +5267,8 @@
       "fontWeight": 400,
       "color": "rgb(139, 158, 176)",
       "colorCss": "rgb(139, 158, 176)",
+      "declaredColor": "rgb(139, 158, 176)",
+      "opacity": 1,
       "worstBg": "rgb(17, 27, 39)",
       "worstBgCss": "rgb(17,27,39)",
       "contrast": 6.29,
