@@ -15,22 +15,30 @@ const { spawn, execFileSync } = require('child_process');
 const { performance } = require('perf_hooks');
 
 const ROOT = path.resolve(__dirname, '..');
-const SCRIPT_VERSION = 'ux-bench-1';
+const SCRIPT_VERSION = 'ux-bench-2';
 const BASE_FIXTURE = 'fixtures/icpc_50th_nanjing';
 const BENCH_FIXTURE = 'fixtures/_bench-3000';
 const SYNTH_SEED = 20261218;
 const BENCH_VIEWPORT = { width: 1440, height: 900 };
 const SCREEN_VIEWPORTS = [{ width: 1440, height: 900 }, { width: 926, height: 768 }];
 const SCREEN_DPRS = [{ label: 'z100', dpr: 1 }, { label: 'z125', dpr: 1.25 }, { label: 'z150', dpr: 1.5 }];
+/* seed: clean = 空临时 profile；training = 仅临时 profile 写入恢复态；none = 只加载 demo；
+   usage = 先通过真实界面创建我的队伍并手动记录一次 AC，再进入目标状态。 */
 const STATES = [
-  { id: 'intro', label: '首页空态', q: '' },
-  { id: 'mid', label: '训练中主榜', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600' },
-  { id: 'freeze', label: '封榜中主榜', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=9000' },
-  { id: 'finished', label: '已结束主榜', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=10800' },
-  { id: 'my', label: '我的队伍抽屉', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=my' },
-  { id: 'record', label: '记录提交弹窗', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=record' },
-  { id: 'data', label: '数据源弹窗', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=data' },
-  { id: 'help', label: '帮助', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=help' }
+  { id: 'intro', label: '首页空态', q: '', seed: 'clean' },
+  { id: 'resume', label: '恢复训练空态', q: '', seed: 'training' },
+  { id: 'mid', label: '训练中主榜（无队伍）', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600', seed: 'none' },
+  { id: 'mid-my', label: '训练中主榜（我的队伍 + 记录）', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600', seed: 'usage' },
+  { id: 'full', label: '完整时长主榜', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=full&t=3600', seed: 'usage' },
+  { id: 'freeze', label: '封榜中主榜', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=9000', seed: 'usage' },
+  { id: 'finished', label: '已结束主榜与复盘', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=10800', seed: 'usage' },
+  { id: 'my', label: '我的队伍抽屉（真实队伍/记录）', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=my', seed: 'usage' },
+  { id: 'record', label: '记录提交弹窗（真实队伍）', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=record', seed: 'usage' },
+  { id: 'undo', label: '撤销在 rail', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600', seed: 'usage' },
+  { id: 'data', label: '数据源弹窗（QOJ 折叠）', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=data', seed: 'usage' },
+  { id: 'data-qoj', label: '数据源弹窗（QOJ 展开）', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=data', seed: 'usage' },
+  { id: 'help', label: '帮助（曲线已渲染）', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=help', seed: 'usage' },
+  { id: 'help-more', label: '帮助（规则与曲线展开）', q: '&demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&panel=help', seed: 'usage' }
 ];
 const CONTRAST_SELECTORS = [
   '.brand-text strong', '.brand-text span', '.contest-head h1', '.contest-head .meta',
@@ -39,6 +47,16 @@ const CONTRAST_SELECTORS = [
   '.solved-cell', '.penalty-cell', '.cell.ac', '.cell.ac .a-wrong', '.cell.wa',
   '.statusbar', '.modal-head h2', '.field-hint', '.drawer-head', '.help-body .muted'
 ];
+/* 新视觉组件只在其真实出现状态采集，避免隐藏元素/缺省态混进结论。 */
+const CONTRAST_BY_STATE = {
+  mid: CONTRAST_SELECTORS,
+  'mid-my': ['.mybar-team', '.mybar-stat', '#myBarRank', '.mybar-stat b', '.mybar-record', '.mybar-toggle'],
+  freeze: ['.badge-freeze', '.cell.frozen', '.cell.wa', '.cell.ac'],
+  finished: ['.recap-head h2', '.recap-range', '.recap-kpi span', '.recap-kpi b', '.recap-kpi em', '.recap-compose', '.recap-reference', '.recap-table th', '.recap-table td'],
+  record: ['.modal-head h2', '.field > span', '.record-time', '.record-problems button', '.record-problems button.on', '.record-verdicts button', '.record-verdicts button.on'],
+  undo: ['.notice-text', '.notice-action', '.notice-icon', '.notice-rail'],
+  help: ['.tc-tip', '.help-body ul', '.help-more > summary', 'kbd', '.help-body .muted']
+};
 
 function parseArgs(argv) {
   const out = { _: [] };
@@ -621,7 +639,7 @@ function contrast(a, b) {
 function rgbCss(c) { return 'rgb(' + [c.r, c.g, c.b].map(v => Math.round(v)).join(', ') + ')'; }
 
 /* 在页面中收集原始颜色/字号/权重与背景候选（含渐变里声明的颜色，按最坏合成取最低对比度）。 */
-const CONTRAST_JS = `(function(selectors){
+const CONTRAST_FN = `(function(selectors){
   function parse(str){
     var m=/rgba?\\(\\s*([\\d.]+)[,\\s]+([\\d.]+)[,\\s]+([\\d.]+)(?:[\\s,/]+([\\d.]+))?\\s*\\)/i.exec(str||'');
     if(!m) return null;
@@ -671,7 +689,120 @@ const CONTRAST_JS = `(function(selectors){
       required:(parseFloat(cs.fontSize)>=24||(parseFloat(cs.fontSize)>=18.66&&(parseInt(cs.fontWeight,10)||400)>=700))?3:4.5
     };
   });
-})(${JSON.stringify(CONTRAST_SELECTORS)})`;
+})`;
+function contrastExpression(selectors) { return CONTRAST_FN + '(' + JSON.stringify(selectors) + ')'; }
+
+async function clearTempProfile(cdp, origin, stamp) {
+  const added = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: 'try{localStorage.clear();}catch(e){}' });
+  try {
+    await navigate(cdp, origin + '/?benchreset=' + stamp, false, 90000);
+  } finally {
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: added.identifier });
+  }
+}
+async function seedTrainingResume(cdp, origin, stamp) {
+  const source = "try{localStorage.removeItem('xcpciovp.records.v2');localStorage.setItem('xcpciovp.training.v2',JSON.stringify({schema:2,contestKey:'resume-key',contestLabel:'恢复测试',mode:'3h',elapsedMs:3600000,wasPlaying:false,savedAt:Date.now(),source:{kind:'demo',input:'fixtures/icpc_50th_nanjing'}}));}catch(e){}";
+  const added = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source });
+  try {
+    await navigate(cdp, origin + '/?benchresume=' + stamp, false, 90000);
+  } finally {
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: added.identifier });
+  }
+}
+/* 在临时 profile 里走真实 UI：设置我的队伍 -> 在抽屉里打开记录弹窗 -> 选第一题 AC @ 60 分钟 -> 保存 -> 关抽屉。 */
+async function seedRealUsage(cdp, origin, stamp) {
+  await navigate(cdp, origin + '/?demo=' + BASE_FIXTURE + '&reset=1&mode=3h&t=3600&benchseed=' + stamp, true, 90000);
+  const result = await evaluate(cdp, `(async function(){
+    function wait(fn,label,ms){return new Promise(function(res,rej){var end=Date.now()+(ms||10000);(function loop(){var ok=false;try{ok=!!fn();}catch(e){}if(ok)return res(true);if(Date.now()>end)return rej(new Error('wait timeout: '+label));setTimeout(loop,30);})();});}
+    var click=function(id){var el=document.getElementById(id); if(!el) throw new Error('missing #'+id); el.click();};
+    click('myBarTodo');
+    await wait(function(){return !document.getElementById('drawer').hidden && document.getElementById('myCreate');},'my drawer + create');
+    click('myCreate');
+    await wait(function(){return !document.getElementById('myBar').classList.contains('no-team') && document.getElementById('myRecord');},'my team created');
+    click('myRecord');
+    await wait(function(){return !document.getElementById('recordOverlay').hidden && document.querySelectorAll('#recordProblems button').length>0;},'record modal problems');
+    var problem=document.querySelector('#recordProblems button'); problem.click();
+    document.getElementById('recordTime').value='60';
+    click('btnRecordSave');
+    await wait(function(){return document.getElementById('recordOverlay').hidden && VPApp.state.myRuns.length===1;},'record saved');
+    if(!document.getElementById('drawer').hidden) click('drawerClose');
+    await new Promise(function(r){setTimeout(r,350);});
+    return {team:VPApp.state.myTeam && VPApp.state.myTeam.name,runs:VPApp.state.myRuns.length,problem:problem.textContent};
+  })()`, true, 60000);
+  if (!result || result.runs !== 1) throw new Error('seedRealUsage failed: ' + JSON.stringify(result));
+  return result;
+}
+async function prepareState(cdp, origin, state, stamp) {
+  await clearTempProfile(cdp, origin, stamp);
+  if (state.seed === 'training') { await seedTrainingResume(cdp, origin, stamp); return; }
+  if (state.seed === 'usage') await seedRealUsage(cdp, origin, stamp);
+  if (!state.q) return;
+  await navigate(cdp, origin + '/?' + state.q.slice(1) + '&benchshot=' + stamp, true, 90000);
+  if (state.id === 'undo') {
+    await evaluate(cdp, `(async function(){
+      function wait(fn,label,ms){return new Promise(function(res,rej){var end=Date.now()+(ms||8000);(function loop(){var ok=false;try{ok=!!fn();}catch(e){}if(ok)return res(true);if(Date.now()>end)return rej(new Error('wait timeout: '+label));setTimeout(loop,30);})();});}
+      document.getElementById('btnMyTeam').click();
+      await wait(function(){var d=document.getElementById('drawer');return !d.hidden&&d.classList.contains('open')&&document.querySelector('[data-delrun]');},'drawer delete button');
+      document.querySelector('[data-delrun]').click();
+      await wait(function(){return VPApp.state.myRuns.length===0 && document.querySelector('#drawerNotice .notice-action');},'deleted + drawer undo');
+      document.getElementById('drawerClose').click();
+      await new Promise(function(r){setTimeout(r,360);});
+      return {runs:VPApp.state.myRuns.length,rail:document.getElementById('noticeRail').textContent};
+    })()`, true, 20000);
+  } else if (state.id === 'data-qoj') {
+    await evaluate(cdp, 'document.querySelector("#dataQojDetails > summary").click()');
+  } else if (state.id === 'record') {
+    await evaluate(cdp, '(function(){var b=document.querySelector("#recordProblems button"); if(b) b.click(); document.getElementById("recordTime").value="60";})()');
+  } else if (state.id === 'help' || state.id === 'help-more') {
+    /* panel=help 只打开弹窗；再点一次真实入口渲染时间曲线。 */
+    await evaluate(cdp, 'document.getElementById("btnHelp").click()');
+    if (state.id === 'help-more') {
+      await evaluate(cdp, '(function(){var m=document.querySelector(".help-more"); if(!m.open) m.querySelector("summary").click(); var b=document.querySelector(".tc-box"); if(b) b.scrollIntoView({block:"center"});})()');
+    }
+  }
+}
+async function collectStateProof(cdp, id) {
+  const raw = await evaluate(cdp, `(function(){
+    var $=function(id){return document.getElementById(id);};
+    var vis=function(el){if(!el)return false;var r=el.getBoundingClientRect(),cs=getComputedStyle(el);return !el.hidden&&cs.display!=='none'&&cs.visibility!=='hidden'&&r.width>0&&r.height>0;};
+    var drawer=$('drawer');
+    var action=document.querySelector('#noticeRail .notice-action');
+    var modeOn=document.querySelector('#modeSeg button.on');
+    var badge=$('freezeBadge');
+    var more=document.querySelector('.help-more');
+    return {
+      intro:vis($('introCard')),resume:vis($('resumeCard')),myBar:vis($('myBar')),
+      myBarNoTeam:$('myBar').classList.contains('no-team'),solved:$('myBarSolved').textContent,
+      myBarRecord:vis($('myBarRecord')),myRuns:VPApp.state.myRuns.length,modeOn:modeOn&&modeOn.dataset.mode,
+      freezeVisible:vis(badge)&&/封榜/.test(badge.textContent),recap:vis($('recap')),recapBody:vis($('recapBody')),
+      drawerOpen:vis(drawer)&&drawer.classList.contains('open'),drawerTitle:$('drawerTitle').textContent,myRecord:!!$('myRecord'),
+      recordOverlay:vis($('recordOverlay')),recordProblems:document.querySelectorAll('#recordProblems button').length,
+      railVisible:vis($('noticeRail')),railAction:action?action.textContent:'',
+      dataOverlay:vis($('dataOverlay')),qojOpen:!!($('dataQojDetails')&&$('dataQojDetails').open),
+      helpOverlay:vis($('helpOverlay')),helpMore:!!(more&&more.open),
+      curves:document.querySelectorAll('#tcSvg .tc-curve').length
+    };
+  })()`);
+  let ok = false;
+  switch (id) {
+    case 'intro': ok = raw.intro; break;
+    case 'resume': ok = raw.resume; break;
+    case 'mid': ok = raw.myBar && raw.myBarNoTeam && raw.solved === '—'; break;
+    case 'mid-my': ok = raw.myBar && !raw.myBarNoTeam && raw.myRuns === 1 && raw.solved !== '—' && raw.myBarRecord; break;
+    case 'full': ok = raw.modeOn === 'full' && !raw.myBarNoTeam; break;
+    case 'freeze': ok = raw.freezeVisible; break;
+    case 'finished': ok = raw.recap && raw.recapBody; break;
+    case 'my': ok = raw.drawerOpen && raw.myRecord && raw.drawerTitle === '我的队伍'; break;
+    case 'record': ok = raw.recordOverlay && raw.recordProblems > 0 && !raw.myBarNoTeam; break;
+    case 'undo': ok = raw.railVisible && raw.railAction === '撤销' && !raw.drawerOpen; break;
+    case 'data': ok = raw.dataOverlay && !raw.qojOpen; break;
+    case 'data-qoj': ok = raw.dataOverlay && raw.qojOpen; break;
+    case 'help': ok = raw.helpOverlay && raw.curves > 0; break;
+    case 'help-more': ok = raw.helpOverlay && raw.helpMore && raw.curves > 0; break;
+    default: ok = false;
+  }
+  return { ok: !!ok, raw };
+}
 
 async function runScreens(opts) {
   const env = environment();
@@ -680,7 +811,7 @@ async function runScreens(opts) {
   fs.mkdirSync(outDir, { recursive: true });
   let server, browser;
   const output = {
-    schema: 1, scriptVersion: SCRIPT_VERSION, env, matrix: { viewports: SCREEN_VIEWPORTS, dprs: SCREEN_DPRS, states: STATES.map(({ id, label }) => ({ id, label })) },
+    schema: 2, scriptVersion: SCRIPT_VERSION, env, matrix: { viewports: SCREEN_VIEWPORTS, dprs: SCREEN_DPRS, states: STATES.map(({ id, label, seed }) => ({ id, label, seed })) },
     screenshots: [], contrast: []
   };
   try {
@@ -695,27 +826,27 @@ async function runScreens(opts) {
         await setViewport(browser.cdp, vp.width, vp.height, ds.dpr);
         for (const state of STATES) {
           const pathNoPort = state.q ? '/?' + state.q.slice(1) : '/';
-          const url = pathNoPort + (state.q ? '&benchshot=' : '?benchshot=') + Date.now();
-          await navigate(browser.cdp, origin + url, !!state.q, 90000);
-          if (state.id === 'help') {
-            /* 初始 URL 的 panel=help 只打开弹窗；再点一次真实按钮以渲染时间曲线，截图与用户入口一致。 */
-            await evaluate(browser.cdp, 'document.getElementById("btnHelp").click()');
-          }
+          const stamp = Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+          await prepareState(browser.cdp, origin, state, stamp);
           await settleFrames(browser.cdp);
           await sleep(120);
           const metrics = await evaluate(browser.cdp, '(function(){return {innerWidth:innerWidth,innerHeight:innerHeight,dpr:devicePixelRatio,scrollWidth:document.documentElement.scrollWidth,scrollHeight:document.documentElement.scrollHeight,error:document.documentElement.dataset.error||""};})()');
           if (metrics.error) throw new Error('page error on ' + state.id + ': ' + metrics.error);
+          const proof = await collectStateProof(browser.cdp, state.id);
+          if (!proof.ok) throw new Error('state proof failed for ' + state.id + ' (' + vp.width + 'x' + vp.height + ' @' + ds.dpr + '): ' + JSON.stringify(proof.raw));
           const shot = await browser.cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, fromSurface: true });
           const filename = vp.width + 'x' + vp.height + '-' + ds.label + '-' + state.id + '.png';
           fs.writeFileSync(path.join(outDir, filename), Buffer.from(shot.data, 'base64'));
           output.screenshots.push({
             id: state.id, label: state.label, url: pathNoPort, filename: filename,
             viewport: vp, dpr: ds.dpr, zoomLabel: ds.label, actual: metrics,
+            seed: state.seed, stateProof: Object.assign({ ok: true }, proof.raw),
             search: '', officialOnly: false, commit: env.commit
           });
           process.stdout.write('shot ' + filename + ' ' + metrics.innerWidth + 'x' + metrics.innerHeight + ' @' + metrics.dpr + '\n');
-          if (vp.width === 1440 && ds.dpr === 1 && state.id === 'mid') {
-            output.contrast = await evaluate(browser.cdp, CONTRAST_JS);
+          if (vp.width === 1440 && ds.dpr === 1 && CONTRAST_BY_STATE[state.id]) {
+            const rows = await evaluate(browser.cdp, contrastExpression(CONTRAST_BY_STATE[state.id]));
+            rows.forEach(r => { r.state = state.id; output.contrast.push(r); });
           }
         }
       }
