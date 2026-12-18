@@ -1,0 +1,1485 @@
+{
+  "schema": 1,
+  "scriptVersion": "ux-bench-1",
+  "env": {
+    "date": "2026-12-18T07:07:32.478Z",
+    "machine": "CPRcomputer",
+    "cpu": "AMD Ryzen 9 7940HX with Radeon Graphics",
+    "cpuCount": 32,
+    "memoryGB": 15.2,
+    "os": "Windows_NT 10.0.26300 x64",
+    "commit": "e7db2b3",
+    "dirty": false,
+    "scriptVersion": "ux-bench-1",
+    "browser": "Edg/159.0.4402.55",
+    "browserUserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "edgePath": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+  },
+  "matrix": {
+    "viewports": [
+      {
+        "width": 1440,
+        "height": 900
+      },
+      {
+        "width": 926,
+        "height": 768
+      }
+    ],
+    "dprs": [
+      {
+        "label": "z100",
+        "dpr": 1
+      },
+      {
+        "label": "z125",
+        "dpr": 1.25
+      },
+      {
+        "label": "z150",
+        "dpr": 1.5
+      }
+    ],
+    "states": [
+      {
+        "id": "intro",
+        "label": "首页空态"
+      },
+      {
+        "id": "mid",
+        "label": "训练中主榜"
+      },
+      {
+        "id": "freeze",
+        "label": "封榜中主榜"
+      },
+      {
+        "id": "finished",
+        "label": "已结束主榜"
+      },
+      {
+        "id": "my",
+        "label": "我的队伍抽屉"
+      },
+      {
+        "id": "record",
+        "label": "记录提交弹窗"
+      },
+      {
+        "id": "data",
+        "label": "数据源弹窗"
+      },
+      {
+        "id": "help",
+        "label": "帮助"
+      }
+    ]
+  },
+  "screenshots": [
+    {
+      "id": "intro",
+      "label": "首页空态",
+      "url": "/",
+      "filename": "1440x900-z100-intro.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "mid",
+      "label": "训练中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600",
+      "filename": "1440x900-z100-mid.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "freeze",
+      "label": "封榜中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=9000",
+      "filename": "1440x900-z100-freeze.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "finished",
+      "label": "已结束主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=10800",
+      "filename": "1440x900-z100-finished.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "my",
+      "label": "我的队伍抽屉",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=my",
+      "filename": "1440x900-z100-my.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "record",
+      "label": "记录提交弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=record",
+      "filename": "1440x900-z100-record.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "data",
+      "label": "数据源弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=data",
+      "filename": "1440x900-z100-data.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "help",
+      "label": "帮助",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=help",
+      "filename": "1440x900-z100-help.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "intro",
+      "label": "首页空态",
+      "url": "/",
+      "filename": "1440x900-z125-intro.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.25,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "mid",
+      "label": "训练中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600",
+      "filename": "1440x900-z125-mid.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.25,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "freeze",
+      "label": "封榜中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=9000",
+      "filename": "1440x900-z125-freeze.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.25,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "finished",
+      "label": "已结束主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=10800",
+      "filename": "1440x900-z125-finished.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.25,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "my",
+      "label": "我的队伍抽屉",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=my",
+      "filename": "1440x900-z125-my.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.25,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "record",
+      "label": "记录提交弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=record",
+      "filename": "1440x900-z125-record.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.25,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "data",
+      "label": "数据源弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=data",
+      "filename": "1440x900-z125-data.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.25,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "help",
+      "label": "帮助",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=help",
+      "filename": "1440x900-z125-help.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.25,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "intro",
+      "label": "首页空态",
+      "url": "/",
+      "filename": "1440x900-z150-intro.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.5,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "mid",
+      "label": "训练中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600",
+      "filename": "1440x900-z150-mid.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.5,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "freeze",
+      "label": "封榜中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=9000",
+      "filename": "1440x900-z150-freeze.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.5,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "finished",
+      "label": "已结束主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=10800",
+      "filename": "1440x900-z150-finished.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.5,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "my",
+      "label": "我的队伍抽屉",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=my",
+      "filename": "1440x900-z150-my.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.5,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "record",
+      "label": "记录提交弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=record",
+      "filename": "1440x900-z150-record.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.5,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "data",
+      "label": "数据源弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=data",
+      "filename": "1440x900-z150-data.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.5,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "help",
+      "label": "帮助",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=help",
+      "filename": "1440x900-z150-help.png",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 1440,
+        "innerHeight": 900,
+        "dpr": 1.5,
+        "scrollWidth": 1440,
+        "scrollHeight": 900,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "intro",
+      "label": "首页空态",
+      "url": "/",
+      "filename": "926x768-z100-intro.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "mid",
+      "label": "训练中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600",
+      "filename": "926x768-z100-mid.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "freeze",
+      "label": "封榜中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=9000",
+      "filename": "926x768-z100-freeze.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "finished",
+      "label": "已结束主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=10800",
+      "filename": "926x768-z100-finished.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "my",
+      "label": "我的队伍抽屉",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=my",
+      "filename": "926x768-z100-my.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "record",
+      "label": "记录提交弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=record",
+      "filename": "926x768-z100-record.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "data",
+      "label": "数据源弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=data",
+      "filename": "926x768-z100-data.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "help",
+      "label": "帮助",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=help",
+      "filename": "926x768-z100-help.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1,
+      "zoomLabel": "z100",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "intro",
+      "label": "首页空态",
+      "url": "/",
+      "filename": "926x768-z125-intro.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.25,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "mid",
+      "label": "训练中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600",
+      "filename": "926x768-z125-mid.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.25,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "freeze",
+      "label": "封榜中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=9000",
+      "filename": "926x768-z125-freeze.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.25,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "finished",
+      "label": "已结束主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=10800",
+      "filename": "926x768-z125-finished.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.25,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "my",
+      "label": "我的队伍抽屉",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=my",
+      "filename": "926x768-z125-my.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.25,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "record",
+      "label": "记录提交弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=record",
+      "filename": "926x768-z125-record.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.25,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "data",
+      "label": "数据源弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=data",
+      "filename": "926x768-z125-data.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.25,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "help",
+      "label": "帮助",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=help",
+      "filename": "926x768-z125-help.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.25,
+      "zoomLabel": "z125",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.25,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "intro",
+      "label": "首页空态",
+      "url": "/",
+      "filename": "926x768-z150-intro.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.5,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "mid",
+      "label": "训练中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600",
+      "filename": "926x768-z150-mid.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.5,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "freeze",
+      "label": "封榜中主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=9000",
+      "filename": "926x768-z150-freeze.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.5,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "finished",
+      "label": "已结束主榜",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=10800",
+      "filename": "926x768-z150-finished.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.5,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "my",
+      "label": "我的队伍抽屉",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=my",
+      "filename": "926x768-z150-my.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.5,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "record",
+      "label": "记录提交弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=record",
+      "filename": "926x768-z150-record.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.5,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "data",
+      "label": "数据源弹窗",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=data",
+      "filename": "926x768-z150-data.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.5,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    },
+    {
+      "id": "help",
+      "label": "帮助",
+      "url": "/?demo=fixtures/icpc_50th_nanjing&reset=1&mode=3h&t=3600&panel=help",
+      "filename": "926x768-z150-help.png",
+      "viewport": {
+        "width": 926,
+        "height": 768
+      },
+      "dpr": 1.5,
+      "zoomLabel": "z150",
+      "actual": {
+        "innerWidth": 926,
+        "innerHeight": 768,
+        "dpr": 1.5,
+        "scrollWidth": 926,
+        "scrollHeight": 768,
+        "error": ""
+      },
+      "search": "",
+      "officialOnly": false,
+      "commit": "e7db2b3"
+    }
+  ],
+  "contrast": [
+    {
+      "selector": ".brand-text strong",
+      "text": "VP Board Better",
+      "fontSizePx": 15,
+      "fontWeight": 700,
+      "color": "rgb(0, 0, 0)",
+      "colorCss": "rgba(0, 0, 0, 0)",
+      "worstBg": "rgb(10, 14, 19)",
+      "worstBgCss": "rgb(10,14,19)",
+      "contrast": 1.09,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".brand-text span",
+      "text": "榜单回放 · 5h / 3h",
+      "fontSizePx": 11,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(38, 62, 85)",
+      "worstBgCss": "rgb(38,62,85)",
+      "contrast": 2.67,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".contest-head h1",
+      "text": "「华为杯」第 50 届 ICPC 国际大学生程序设计竞赛区域赛南京站",
+      "fontSizePx": 17,
+      "fontWeight": 650,
+      "color": "rgb(231, 238, 246)",
+      "colorCss": "rgb(231, 238, 246)",
+      "worstBg": "rgb(38, 62, 85)",
+      "worstBgCss": "rgb(38,62,85)",
+      "contrast": 9.44,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".contest-head .meta",
+      "text": "5:00:00 时长·359 队·13 题·罚时 20 分钟·封榜 60→ 36 分钟·金银铜 33/66/100",
+      "fontSizePx": 12,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(38, 62, 85)",
+      "worstBgCss": "rgb(38,62,85)",
+      "contrast": 2.67,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".clock-main",
+      "text": "01:00:00",
+      "fontSizePx": 26,
+      "fontWeight": 600,
+      "color": "rgb(234, 244, 255)",
+      "colorCss": "rgb(234, 244, 255)",
+      "worstBg": "rgb(16, 25, 35)",
+      "worstBgCss": "rgb(16,25,35)",
+      "contrast": 15.92,
+      "large": true,
+      "required": 3
+    },
+    {
+      "selector": ".clock-sub",
+      "text": "/ 03:00:00",
+      "fontSizePx": 12,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(16, 25, 35)",
+      "worstBgCss": "rgb(16,25,35)",
+      "contrast": 4.29,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".tick-labels",
+      "text": "00:0001:3003:00",
+      "fontSizePx": 10,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(16, 25, 35)",
+      "worstBgCss": "rgb(16,25,35)",
+      "contrast": 4.29,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".seg button.on",
+      "text": "3 小时（压缩）",
+      "fontSizePx": 12,
+      "fontWeight": 400,
+      "color": "rgb(207, 230, 255)",
+      "colorCss": "rgb(207, 230, 255)",
+      "worstBg": "rgb(30, 53, 73)",
+      "worstBgCss": "rgb(30,53,73)",
+      "contrast": 9.89,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".badge-freeze",
+      "text": "封榜中",
+      "fontSizePx": 11.5,
+      "fontWeight": 600,
+      "color": "rgb(242, 207, 122)",
+      "colorCss": "rgb(242, 207, 122)",
+      "worstBg": "rgb(45, 47, 40)",
+      "worstBgCss": "rgb(45,47,40)",
+      "contrast": 9.06,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".filters .legend .lg",
+      "text": "过题",
+      "fontSizePx": 12.5,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(14, 22, 32)",
+      "worstBgCss": "rgb(14,22,32)",
+      "contrast": 4.39,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".board thead th",
+      "text": "#",
+      "fontSizePx": 11.5,
+      "fontWeight": 600,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(13, 21, 29)",
+      "worstBgCss": "rgb(13,21,29)",
+      "contrast": 4.45,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".board thead th .plabel",
+      "text": "A",
+      "fontSizePx": 12,
+      "fontWeight": 700,
+      "color": "rgb(255, 255, 0)",
+      "colorCss": "rgb(255, 255, 0)",
+      "worstBg": "rgb(52, 58, 24)",
+      "worstBgCss": "rgb(52,58,24)",
+      "contrast": 11.04,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".team-org",
+      "text": "北京大学",
+      "fontSizePx": 11.5,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(19, 33, 48)",
+      "worstBgCss": "rgb(19,33,48)",
+      "contrast": 3.96,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".solved-cell",
+      "text": "8",
+      "fontSizePx": 14,
+      "fontWeight": 600,
+      "color": "rgb(217, 232, 246)",
+      "colorCss": "rgb(217, 232, 246)",
+      "worstBg": "rgb(19, 33, 48)",
+      "worstBgCss": "rgb(19,33,48)",
+      "contrast": 13.12,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".penalty-cell",
+      "text": "339",
+      "fontSizePx": 12.5,
+      "fontWeight": 400,
+      "color": "rgb(159, 176, 194)",
+      "colorCss": "rgb(159, 176, 194)",
+      "worstBg": "rgb(19, 33, 48)",
+      "worstBgCss": "rgb(19,33,48)",
+      "contrast": 7.38,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".cell.ac",
+      "text": "2",
+      "fontSizePx": 12.5,
+      "fontWeight": 600,
+      "color": "rgb(86, 211, 100)",
+      "colorCss": "rgb(86, 211, 100)",
+      "worstBg": "rgb(24, 52, 52)",
+      "worstBgCss": "rgb(24,52,52)",
+      "contrast": 6.86,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".cell.ac .a-wrong",
+      "text": "+1",
+      "fontSizePx": 9.5,
+      "fontWeight": 600,
+      "color": "rgb(143, 217, 154)",
+      "colorCss": "rgb(143, 217, 154)",
+      "worstBg": "rgb(24, 52, 52)",
+      "worstBgCss": "rgb(24,52,52)",
+      "contrast": 7.91,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".cell.wa",
+      "text": "−2",
+      "fontSizePx": 12.5,
+      "fontWeight": 600,
+      "color": "rgb(232, 121, 138)",
+      "colorCss": "rgb(232, 121, 138)",
+      "worstBg": "rgb(43, 41, 56)",
+      "worstBgCss": "rgb(43,41,56)",
+      "contrast": 5.1,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".statusbar",
+      "text": "359 队 · 4075 提交 · 示例 · fixtures/icpc_50th_nanjing/ 封榜 60 → 3",
+      "fontSizePx": 11.5,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(10, 16, 23)",
+      "worstBgCss": "rgb(10,16,23)",
+      "contrast": 4.62,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".modal-head h2",
+      "text": "加载榜单数据",
+      "fontSizePx": 16,
+      "fontWeight": 650,
+      "color": "rgb(231, 238, 246)",
+      "colorCss": "rgb(231, 238, 246)",
+      "worstBg": "rgb(18, 28, 38)",
+      "worstBgCss": "rgb(18,28,38)",
+      "contrast": 14.72,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".field-hint",
+      "text": "例：icpc/50th/nanjing · ccpc/2025/final",
+      "fontSizePx": 11.5,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(18, 28, 38)",
+      "worstBgCss": "rgb(18,28,38)",
+      "contrast": 4.17,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".drawer-head",
+      "text": "队伍详情 ✕",
+      "fontSizePx": 14,
+      "fontWeight": 600,
+      "color": "rgb(231, 238, 246)",
+      "colorCss": "rgb(231, 238, 246)",
+      "worstBg": "rgb(13, 21, 29)",
+      "worstBgCss": "rgb(13,21,29)",
+      "contrast": 15.72,
+      "large": false,
+      "required": 4.5
+    },
+    {
+      "selector": ".help-body .muted",
+      "text": "比赛结束后，控制条右侧会出现「查看题解」，用默认浏览器打开 QOJ 上的题解（优先中文）。",
+      "fontSizePx": 12,
+      "fontWeight": 400,
+      "color": "rgb(107, 127, 147)",
+      "colorCss": "rgb(107, 127, 147)",
+      "worstBg": "rgb(18, 28, 38)",
+      "worstBgCss": "rgb(18,28,38)",
+      "contrast": 4.17,
+      "large": false,
+      "required": 4.5
+    }
+  ]
+}
