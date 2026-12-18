@@ -24,10 +24,38 @@ async function main() {
     const err = await ev('document.documentElement.dataset.error || ""');
     ok(!err, label + '：无脚本运行时错误', err);
   };
+  let r;
   await bench.setViewport(cdp, 1440, 900, 1);
+  await bench.navigate(cdp, origin + '/?benchintro=1', false, 60000);
+  await sleep(150);
+  await bench.settleFrames(cdp);
+  r = await ev(`(function(){
+    var w=document.getElementById('boardWrap').getBoundingClientRect(), c=document.getElementById('introCard').getBoundingClientRect(),
+      s=document.querySelector('.statusbar').getBoundingClientRect();
+    return {wrapH:w.height,cardTop:c.top,cardBottom:c.bottom,wrapTop:w.top,wrapBottom:w.bottom,
+      statusBottom:s.bottom,innerHeight:innerHeight,cardHidden:document.getElementById('introCard').hidden};
+  })()`);
+  ok(!r.cardHidden && r.wrapH > 300 && r.cardTop >= r.wrapTop - 1 && r.cardBottom <= r.wrapBottom + 1 && Math.abs(r.statusBottom - r.innerHeight) <= 2,
+    '首页空态：主内容区撑满剩余高度，首次上手卡片完整可见，状态栏贴底', r);
+  const trainingSeed = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source:
+    "localStorage.removeItem('xcpciovp.records.v2'); localStorage.setItem('xcpciovp.training.v2', JSON.stringify({schema:2,contestKey:'resume-key',contestLabel:'恢复测试',mode:'3h',elapsedMs:3600000,wasPlaying:false,savedAt:Date.now(),source:{kind:'demo',input:'fixtures/icpc_50th_nanjing'}}));"
+  });
+  await bench.navigate(cdp, origin + '/?benchresume=2', false, 60000);
+  await sleep(150);
+  await bench.settleFrames(cdp);
+  r = await ev(`(function(){
+    var w=document.getElementById('boardWrap').getBoundingClientRect(), c=document.getElementById('resumeCard').getBoundingClientRect(),
+      s=document.querySelector('.statusbar').getBoundingClientRect();
+    return {wrapH:w.height,cardTop:c.top,cardBottom:c.bottom,wrapTop:w.top,wrapBottom:w.bottom,cardHidden:document.getElementById('resumeCard').hidden,
+      statusBottom:s.bottom,innerHeight:innerHeight};
+  })()`);
+  ok(!r.cardHidden && r.wrapH > 300 && r.cardTop >= r.wrapTop - 1 && r.cardBottom <= r.wrapBottom + 1 && Math.abs(r.statusBottom - r.innerHeight) <= 2,
+    '恢复训练空态：主内容区撑满、继续/放弃卡片完整可见、状态栏贴底', r);
+  await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: trainingSeed.identifier });
+  await ev(`localStorage.removeItem('xcpciovp.training.v2'); localStorage.removeItem('xcpciovp.records.v2');`);
   await bench.navigate(cdp, origin + BASE + '&t=3600', true, 60000);
   await bench.settleFrames(cdp);
-  let r = await ev(`(function(){
+  r = await ev(`(function(){
     var bar=document.getElementById('myBar'), b=bar.getBoundingClientRect();
     return {hidden:bar.hidden,height:b.height,scrollWidth:document.documentElement.scrollWidth,innerWidth:innerWidth,
       team:document.getElementById('myBarTeam').textContent,todoHidden:document.getElementById('myBarTodo').hidden,
@@ -124,6 +152,28 @@ async function main() {
     '关抽屉后点击 rail 撤销成功，记录与训练条数字恢复，撤销按钮移除', r);
   ok(r.railBottom <= r.statusTop + 1, 'rail 位于状态栏上方（布局流内，不是 fixed）', r);
 
+  await ev(`document.getElementById('btnMyTeam').click()`);
+  await sleep(100);
+  r = await ev(`(function(){var b=document.getElementById('myRecord'); b.focus(); return {focused:document.activeElement===b,connected:b.isConnected};})()`);
+  ok(r.focused && r.connected, '键盘焦点能放到抽屉里的记录按钮（打开弹窗前）', r);
+  await ev(`document.getElementById('myRecord').click()`);
+  await sleep(60);
+  await ev(`(function(){
+    document.querySelectorAll('#recordProblems button')[1].click();
+    document.getElementById('recordTime').value='61';
+    document.getElementById('btnRecordSave').click();
+  })()`);
+  await sleep(180);
+  r = await ev(`(function(){
+    var a=document.activeElement, b=document.getElementById('myRecord'), d=document.getElementById('drawer');
+    return {closed:document.getElementById('recordOverlay').hidden,activeId:a&&a.id,isNewRecord:a===b,connected:b.isConnected,
+      drawerOpen:!d.hidden&&d.classList.contains('open'),runs:VPApp.state.myRuns.length};
+  })()`);
+  ok(r.closed && r.isNewRecord && r.activeId === 'myRecord' && r.connected && r.drawerOpen,
+    '从抽屉记录按钮打开弹窗并保存后，焦点返回重渲染后的新记录按钮（不是已销毁的旧节点）', r);
+  await ev(`document.getElementById('drawerClose').click()`);
+  await sleep(320);
+
   await ev(`(function(){
     var s=document.getElementById('search'); s.value='__ux_no_match__';
     s.dispatchEvent(new Event('input',{bubbles:true}));
@@ -131,6 +181,12 @@ async function main() {
   await sleep(100);
   r = await ev(`(function(){var st=VPApp.state;return {hidden:st.rowCache.get(st.myTeamId).tr.hidden};})()`);
   ok(r.hidden, '搜索无匹配后我的行被隐藏', r);
+  r = await ev(`(function(){
+    var w=document.getElementById('boardWrap').getBoundingClientRect(), s=document.querySelector('.statusbar').getBoundingClientRect();
+    return {wrapH:w.height,statusBottom:s.bottom,innerHeight:innerHeight,hasEmpty:/没有匹配的队伍/.test(document.getElementById('boardBody').textContent)};
+  })()`);
+  ok(r.wrapH > 200 && Math.abs(r.statusBottom - r.innerHeight) <= 2 && r.hasEmpty,
+    '搜索无匹配时主榜容器仍撑满剩余高度，空态行可见且状态栏贴底', r);
   await ev(`document.getElementById('myBarJump').click()`);
   await sleep(250);
   r = await ev(`(function(){

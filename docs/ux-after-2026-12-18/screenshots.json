@@ -2,13 +2,13 @@
   "schema": 1,
   "scriptVersion": "ux-bench-1",
   "env": {
-    "date": "2026-12-18T07:51:39.517Z",
+    "date": "2026-12-18T08:05:28.646Z",
     "machine": "CPRcomputer",
     "cpu": "AMD Ryzen 9 7940HX with Radeon Graphics",
     "cpuCount": 32,
     "memoryGB": 15.2,
     "os": "Windows_NT 10.0.26300 x64",
-    "commit": "53771a8",
+    "commit": "71196cc",
     "dirty": true,
     "scriptVersion": "ux-bench-1",
     "browser": "Edg/159.0.4402.55",
@@ -97,7 +97,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "mid",
@@ -120,7 +120,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "freeze",
@@ -143,7 +143,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "finished",
@@ -166,7 +166,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "my",
@@ -189,7 +189,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "record",
@@ -212,7 +212,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "data",
@@ -235,7 +235,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "help",
@@ -258,7 +258,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "intro",
@@ -281,7 +281,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "mid",
@@ -304,7 +304,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "freeze",
@@ -327,7 +327,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "finished",
@@ -350,7 +350,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "my",
@@ -373,7 +373,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "record",
@@ -396,7 +396,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "data",
@@ -419,7 +419,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "help",
@@ -442,7 +442,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "intro",
@@ -465,7 +465,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "mid",
@@ -488,7 +488,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "freeze",
@@ -511,7 +511,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "finished",
@@ -534,7 +534,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "my",
@@ -557,7 +557,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "record",
@@ -580,7 +580,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "data",
@@ -603,7 +603,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "help",
@@ -626,7 +626,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "intro",
@@ -649,7 +649,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "mid",
@@ -672,7 +672,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "freeze",
@@ -695,7 +695,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "finished",
@@ -718,7 +718,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "my",
@@ -741,7 +741,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "record",
@@ -764,7 +764,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "data",
@@ -787,7 +787,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "help",
@@ -810,7 +810,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "intro",
@@ -833,7 +833,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "mid",
@@ -856,7 +856,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "freeze",
@@ -879,7 +879,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "finished",
@@ -902,7 +902,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "my",
@@ -925,7 +925,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "record",
@@ -948,7 +948,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "data",
@@ -971,7 +971,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "help",
@@ -994,7 +994,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "intro",
@@ -1017,7 +1017,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "mid",
@@ -1040,7 +1040,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "freeze",
@@ -1063,7 +1063,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "finished",
@@ -1086,7 +1086,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "my",
@@ -1109,7 +1109,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "record",
@@ -1132,7 +1132,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "data",
@@ -1155,7 +1155,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     },
     {
       "id": "help",
@@ -1178,7 +1178,7 @@
       },
       "search": "",
       "officialOnly": false,
-      "commit": "53771a8"
+      "commit": "71196cc"
     }
   ],
   "contrast": [

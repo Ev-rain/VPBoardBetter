@@ -1395,8 +1395,8 @@ function updateStatus() {
     rebuildView();
     saveMy();
     renderBoard(true);
+    if (drawerActive && state.drawerKind === 'my') renderMyTeamDrawer();
     closeModal($('#recordOverlay'));
-    if (state.drawerKind === 'my') renderMyTeamDrawer();
     var label = state.view.problems[recordState.p].label;
     var afterRow = state.standings && state.standings.rows.find(function (r) { return r.team.id === state.myTeamId; });
     var unchanged = recordState.verdict === 'AC' && beforeRow && afterRow &&
@@ -1407,10 +1407,27 @@ function updateStatus() {
   }
 
   /* ---------------- 弹窗 ---------------- */
+  function focusTargetOf(node) {
+    if (!node || node === document.body) return null;
+    if (node.id) return { selector: '#' + node.id, element: node };
+    return { element: node };
+  }
+  function resolveFocusTarget(target) {
+    if (!target) return null;
+    var node = null;
+    if (target.selector) {
+      try { node = document.querySelector(target.selector); } catch (e) { node = null; }
+    }
+    if (!node) node = target.element;
+    if (!node || typeof node.focus !== 'function') return null;
+    if (document.contains && !document.contains(node)) return null;
+    if (node.getClientRects && node.getClientRects().length === 0) return null;
+    return node;
+  }
   function openModal(sel) {
     var m = $(sel);
     if (!m) return;
-    if (m.hidden) modalReturnFocus['#' + m.id] = document.activeElement;
+    if (m.hidden) modalReturnFocus['#' + m.id] = focusTargetOf(document.activeElement);
     m.hidden = false;
     renderNotices();
   }
@@ -1419,9 +1436,9 @@ function updateStatus() {
     var wasOpen = !m.hidden;
     m.hidden = true;
     if (wasOpen) {
-      var opener = modalReturnFocus['#' + m.id];
+      var opener = resolveFocusTarget(modalReturnFocus['#' + m.id]);
       delete modalReturnFocus['#' + m.id];
-      if (opener && typeof opener.focus === 'function' && (!document.contains || document.contains(opener))) {
+      if (opener) {
         try { opener.focus(); } catch (e) { /* ignore detached opener */ }
       }
     }
