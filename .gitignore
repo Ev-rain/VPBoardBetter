@@ -30,3 +30,4 @@ _dom.*
 _*.png
 _*.js
 shots/
+fixtures/_bench-3000/
