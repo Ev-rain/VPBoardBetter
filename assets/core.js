@@ -437,6 +437,9 @@
   }
 
   /* ---------------- 榜单计算 ---------------- */
+  // 空格占大多数。共享不可变对象，Worker 发送快照时只需克隆一次。
+  var EMPTY_CELL = Object.freeze({ state: 'none' });
+
   function computeStandings(view, elapsed, frozen, opts) {
     opts = opts || {};
     var P = view.problems.length;
@@ -453,7 +456,7 @@
 
       for (var p = 0; p < P; p++) {
         var list = tmap && tmap[p];
-        if (!list || !list.length) { cells[p] = { state: 'none' }; continue; }
+        if (!list || !list.length) { cells[p] = EMPTY_CELL; continue; }
         var ac = null, wrong = 0, pending = false, hidden = false;
         for (var k = 0; k < list.length; k++) {
           var run = list[k];
@@ -485,7 +488,7 @@
         } else if (wrong > 0) {
           cells[p] = { state: 'WA', attempts: wrong };
         } else {
-          cells[p] = { state: 'none' };
+          cells[p] = EMPTY_CELL;
         }
       }
 
@@ -525,17 +528,22 @@
     return { rows: rows, total: rows.length, medals: medals, firstMap: firstMap };
   }
 
-  /* from→to 之间是否有提交；时间回退时返回 true，调用方不能复用旧榜单。 */
-  function hasRunsBetween(view, from, to) {
-    if (!view || !view.runs || from > to) return true;
+  // 位于两次提交之间的所有时刻共用同一份榜单。
+  function runCountAt(view, elapsed) {
     var runs = view.runs;
     var lo = 0, hi = runs.length;
     while (lo < hi) {
       var mid = (lo + hi) >> 1;
-      if (runs[mid].t <= from) lo = mid + 1;
+      if (runs[mid].t <= elapsed) lo = mid + 1;
       else hi = mid;
     }
-    return lo < runs.length && runs[lo].t <= to;
+    return lo;
+  }
+
+  function hasRunsBetween(view, from, to) {
+    if (!view || !view.runs || from > to) return true;
+    var next = runCountAt(view, from);
+    return next < view.runs.length && view.runs[next].t <= to;
   }
 
   /* ---------------- 格式化 ---------------- */
@@ -598,6 +606,7 @@
     buildTimeMap: buildTimeMap,
     buildView: buildView,
     computeStandings: computeStandings,
+    runCountAt: runCountAt,
     hasRunsBetween: hasRunsBetween,
     fmtClock: fmtClock,
     fmtHMS: fmtHMS,

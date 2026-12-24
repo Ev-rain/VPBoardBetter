@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* 开发用 UX 基线工具（零 npm 依赖）：
-   - --bench：359 队真实 fixture + 固定种子 3000 队合成 fixture 的性能采样
+   - --bench：默认采样 359 队真实场，显式传入 --with-large 才生成压力场
    - --screens：2 个 CSS 视口 × 3 个 DPR × 8 个页面状态的截图矩阵与对比度原始值
    - --report：把两轮性能 JSON 与截图矩阵 JSON 汇总成 Markdown
    只在本地启动现有 server.js 与 headless Edge，不改页面、不读用户 profile。 */
@@ -579,7 +579,7 @@ async function runBench(opts) {
       longTaskMs: 50, repeatLongTaskRuns: 2,
       largeVsSmallMultiplier: 2, largeVsSmallMinDeltaMs: 20,
       repeatMedianMaxDiffPct: 10,
-      source: 'docs/optimization-ux-engineering-plan-2026-12-18-v2.md §3.4'
+      source: 'docs/engineering-verification-2026-12-19.md §性能核查'
     },
     protocol: {
       samples: opts.samples, largeSamples: opts.largeSamples, warmup: opts.warmup,
@@ -751,7 +751,7 @@ async function prepareState(cdp, origin, state, stamp) {
       await new Promise(function(r){setTimeout(r,360);});
       return {runs:VPApp.state.myRuns.length,rail:document.getElementById('noticeRail').textContent};
     })()`, true, 20000);
-  } else if (state.id === 'data-qoj') {
+  } else if (state.id === 'data') {
     await evaluate(cdp, 'document.querySelector("#dataQojDetails > summary").click()');
   } else if (state.id === 'record') {
     await evaluate(cdp, '(function(){var b=document.querySelector("#recordProblems button"); if(b) b.click(); document.getElementById("recordTime").value="60";})()');

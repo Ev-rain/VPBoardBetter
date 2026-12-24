@@ -106,6 +106,9 @@
     fileLoading: false,
     storageWarned: false,
     dataReturnToQoj: false,
+    pendingBoardMeta: null,
+    boardEnglishTitle: '',
+    linkRevision: 0,
     recordsCorrupt: false,
     dataLoadSeq: 0,
     resumeLoading: false,
@@ -124,12 +127,37 @@
     qoj: { available: false, loggedIn: false, user: '', hasSession: false, verifying: false, verificationFailed: false,
       byContest: {}, languages: [], pageUrl: '', lastProblemList: [] },
     rowCache: new Map(),
+    rowPool: [],
+    standingsMemo: new Map(),
+    standingsMemoView: null,
+    renderedWindow: null,
+    visibleRows: [],
+    visibleRowsSource: null,
+    visibleRowsQuery: null,
+    topSpacer: null,
+    bottomSpacer: null,
+    scrollRenderRaf: 0,
+    jumpTeamId: null,
     emptyTr: null,
     perf: null,
     lastRender: 0,
+    lastBoardCheck: 0,
+    lastClockPaint: 0,
+    searchTimer: 0,
+    searchIndexView: null,
+    searchIndex: null,
+    dragPreviewRaf: 0,
+    dragPreviewMs: null,
+    freezePaintKey: '',
+    standingsWorker: null,
+    standingsWorkerReady: false,
+    standingsWorkerFailed: false,
+    standingsWorkerSeq: 0,
+    standingsWorkerLatest: 0,
+    standingsWorkerPending: 0,
+    standingsWorkerView: null,
     playAnchor: 0,
     dragging: false,
-    myBarCollapsed: false,
     recapOpen: true
   };
 
@@ -141,6 +169,162 @@
   var recapRenderedValue = null;
   var modalReturnFocus = {};
   var noticeCenter = VPNotices.create({ onChange: function () { renderNotices(); } });
+
+  function standingsMemoKey(elapsed, frozen, onlyOfficial) {
+    return VP.runCountAt(state.view, elapsed) * 4 + (frozen ? 2 : 0) + (onlyOfficial ? 1 : 0);
+  }
+
+  function clearStandingsMemo() {
+    state.standingsMemo.clear();
+    state.standingsMemoView = null;
+    state.renderedWindow = null;
+  }
+
+  function rememberStandings(standings, elapsed, frozen, onlyOfficial) {
+    if (!standings) return;
+    if (state.standingsMemoView !== state.view) {
+      state.standingsMemo.clear();
+      state.standingsMemoView = state.view;
+    }
+    var key = standingsMemoKey(elapsed, frozen, onlyOfficial);
+    state.standingsMemo.delete(key);
+    state.standingsMemo.set(key, standings);
+    /* 只保留最近几次跳转，避免长时间训练把内存变成榜单快照仓库。 */
+    while (state.standingsMemo.size > 8) state.standingsMemo.delete(state.standingsMemo.keys().next().value);
+  }
+
+  function recallStandings(elapsed, frozen, onlyOfficial) {
+    if (state.standingsMemoView !== state.view) return null;
+    var key = standingsMemoKey(elapsed, frozen, onlyOfficial);
+    var item = state.standingsMemo.get(key);
+    if (!item) return null;
+    state.standingsMemo.delete(key);
+    state.standingsMemo.set(key, item);
+    return item;
+  }
+
+  function workerDataset() {
+    if (!state.dataset) return null;
+    return {
+      contest: state.dataset.contest,
+      problems: state.dataset.problems,
+      teams: state.dataset.teams,
+      runs: state.dataset.runs,
+      myTeam: state.myTeam,
+      myRuns: state.myRuns
+    };
+  }
+
+  function stopStandingsWorker() {
+    if (state.standingsWorker) {
+      try { state.standingsWorker.terminate(); } catch (e) { /* ignore */ }
+    }
+    state.standingsWorker = null;
+    state.standingsWorkerReady = false;
+    state.standingsWorkerPending = 0;
+    state.standingsWorkerView = null;
+  }
+
+  function initStandingsWorker() {
+    stopStandingsWorker();
+    state.standingsWorkerFailed = false;
+    if (typeof Worker === 'undefined' || !state.dataset) return false;
+    try {
+      var worker = new Worker('assets/standings-worker.js');
+      state.standingsWorker = worker;
+      state.standingsWorkerView = state.view;
+      worker.onmessage = function (event) {
+        if (state.standingsWorker !== worker) return;
+        var msg = event.data || {};
+        if (msg.requestId && msg.requestId < state.standingsWorkerLatest) return;
+        if (msg.type === 'ready') {
+          state.standingsWorkerReady = true;
+          state.standingsWorkerPending = 0;
+          if (state.standingsWorkerView !== state.view) { rebuildStandingsWorker(); return; }
+          requestStandingsWorker();
+          return;
+        }
+        if (msg.type === 'error') {
+          state.standingsWorkerFailed = true;
+          state.standingsWorkerPending = 0;
+          stopStandingsWorker();
+          renderBoard(true);
+          return;
+        }
+        if (msg.type === 'standings') {
+          if (msg.requestId !== state.standingsWorkerLatest || state.standingsWorkerView !== state.view) return;
+          state.standingsWorkerPending = 0;
+          if (state.dragging) return;
+          if (msg.onlyOfficial !== state.officialOnly || msg.frozen !== state.frozen ||
+              VP.runCountAt(state.view, msg.elapsed) !== VP.runCountAt(state.view, state.elapsed)) {
+            renderBoard(true);
+            return;
+          }
+          state.standings = msg.standings;
+          state.standingsElapsed = state.elapsed;
+          state.standingsView = state.view;
+          state.standingsFrozen = state.frozen;
+          state.standingsOnlyOfficial = state.officialOnly;
+          rememberStandings(msg.standings, msg.elapsed, state.frozen, state.officialOnly);
+          renderBoard(true);
+        }
+      };
+      worker.onerror = function () {
+        if (state.standingsWorker !== worker) return;
+        state.standingsWorkerFailed = true;
+        state.standingsWorkerPending = 0;
+        stopStandingsWorker();
+        renderBoard(true);
+      };
+      var requestId = ++state.standingsWorkerSeq;
+      state.standingsWorkerLatest = requestId;
+      worker.postMessage({ type: 'init', dataset: workerDataset(), mode: state.mode, requestId: requestId });
+      return true;
+    } catch (e) {
+      state.standingsWorkerFailed = true;
+      stopStandingsWorker();
+      return false;
+    }
+  }
+
+  function requestStandingsWorker() {
+    var worker = state.standingsWorker;
+    if (!worker || !state.standingsWorkerReady || !state.view) return false;
+    // 每次只允许一项计算在途。响应到达时直接核对最新目标，跳过所有中间点击。
+    if (state.standingsWorkerPending) return true;
+    var requestId = ++state.standingsWorkerSeq;
+    state.standingsWorkerLatest = requestId;
+    state.standingsWorkerPending = requestId;
+    try {
+      worker.postMessage({
+        type: 'compute', requestId: requestId, elapsed: state.elapsed,
+        frozen: state.frozen, onlyOfficial: state.officialOnly
+      });
+      return true;
+    } catch (e) {
+      state.standingsWorkerFailed = true;
+      stopStandingsWorker();
+      return false;
+    }
+  }
+
+  function rebuildStandingsWorker() {
+    if (!state.standingsWorker || state.standingsWorkerFailed) return initStandingsWorker();
+    state.standingsWorkerPending = 0;
+    state.standingsWorkerReady = false;
+    state.standingsWorkerView = state.view;
+    var requestId = ++state.standingsWorkerSeq;
+    state.standingsWorkerLatest = requestId;
+    try {
+      state.standingsWorker.postMessage({
+        type: 'update', mode: state.mode, myTeam: state.myTeam, myRuns: state.myRuns, requestId: requestId
+      });
+      return true;
+    } catch (e) {
+      stopStandingsWorker();
+      return false;
+    }
+  }
 
   /* ---------------- 持久化 ---------------- */
   function loadPrefs() {
@@ -312,8 +496,11 @@
     state.elapsed = state.view ? state.view.virtualDuration : 0;
     updatePlayButton();
     flushPrefs();
-    ensureEditorial();
-    if (state.view) renderBoard(true);
+    updateEditorialBtn();
+    if (state.view) {
+      updateClock({ renderBoard: false });
+      renderBoard(true);
+    }
     renderMyBar();
     renderRecap();
   }
@@ -323,6 +510,12 @@
     state.finished = false;
     state.playing = false;
     state.frozen = false;
+    state.standings = null;
+    state.standingsElapsed = -1;
+    state.standingsView = null;
+    state.standingsFrozen = null;
+    state.standingsOnlyOfficial = null;
+    state.renderKey = '';
     state.recapOpen = true;
     anchorPlay();
     updatePlayButton();
@@ -330,6 +523,9 @@
     renderBoard(true);
     renderMyBar();
     renderRecap();
+    if (state.standings && state.standingsView === state.view) {
+      document.documentElement.dataset.ready = '1';
+    }
   }
 
   function setPlaying(v) {
@@ -355,7 +551,9 @@
     els.btnPlay.setAttribute('aria-label', state.playing ? '暂停' : '播放');
   }
 
-  function updateClock() {
+  function updateClock(opts) {
+    opts = opts || {};
+    var shouldRenderBoard = opts.renderBoard !== false;
     if (!state.view) {
       els.clockMain.textContent = '00:00:00';
       els.clockSub.textContent = '/ 00:00:00';
@@ -363,31 +561,38 @@
     }
     var V = state.view.virtualDuration;
     var e = clamp(state.elapsed, 0, V);
-    els.clockMain.textContent = VP.fmtClock(e);
-    els.clockSub.textContent = '/ ' + VP.fmtClock(V);
+    var mainClock = VP.fmtClock(e);
+    var fullClock = VP.fmtClock(V);
+    if (els.clockMain.textContent !== mainClock) els.clockMain.textContent = mainClock;
+    if (els.clockSub.textContent !== '/ ' + fullClock) els.clockSub.textContent = '/ ' + fullClock;
 
     var f = V > 0 ? e / V : 0;
-    els.timelineFill.style.width = (f * 100) + '%';
-    els.timelineKnob.style.left = (f * 100) + '%';
+    var progress = (f * 100) + '%';
+    if (els.timelineFill.style.width !== progress) els.timelineFill.style.width = progress;
+    if (els.timelineKnob.style.left !== progress) els.timelineKnob.style.left = progress;
     els.timeline.setAttribute('aria-valuenow', String(Math.round(e)));
     els.timeline.setAttribute('aria-valuemax', String(Math.round(V)));
     els.timeline.setAttribute('aria-valuetext', VP.fmtClock(e) + ' / ' + VP.fmtClock(V));
-    els.timeline.title = '回放进度：' + VP.fmtClock(e) + ' / ' + VP.fmtClock(V);
+    els.timeline.title = '回放进度：' + mainClock + ' / ' + fullClock;
 
     var fs = state.view.freezeStart;
-    if (fs > 0 && fs < V) {
-      els.freezeZone.hidden = false;
-      els.freezeZone.style.left = (fs / V * 100) + '%';
-      els.freezeZone.style.width = ((V - fs) / V * 100) + '%';
-    } else {
-      els.freezeZone.hidden = true;
+    var freezeKey = fs + '|' + V;
+    if (state.freezePaintKey !== freezeKey) {
+      state.freezePaintKey = freezeKey;
+      if (fs > 0 && fs < V) {
+        els.freezeZone.hidden = false;
+        els.freezeZone.style.left = (fs / V * 100) + '%';
+        els.freezeZone.style.width = ((V - fs) / V * 100) + '%';
+      } else {
+        els.freezeZone.hidden = true;
+      }
     }
 
     // 封榜状态
     var frozen = !state.finished && fs > 0 && e >= fs && e < V;
     if (frozen !== state.frozen) {
       state.frozen = frozen;
-      renderBoard(true);
+      if (shouldRenderBoard) renderBoard(true);
     }
     if (frozen) {
       els.freezeBadge.hidden = false;
@@ -400,37 +605,52 @@
     } else {
       els.freezeBadge.hidden = true;
     }
-    updateEditorialBtn();
+    if (shouldRenderBoard) updateEditorialBtn();
+    state.lastClockPaint = performance.now();
   }
 
-  function seekTo(ms) {
+  function seekTo(ms, opts) {
+    opts = opts || {};
     if (!state.view) return;
     var V = state.view.virtualDuration;
     state.elapsed = clamp(ms, 0, V);
     anchorPlay();
-    if (state.elapsed >= V) { finish(); }
+    if (state.elapsed >= V && !opts.preview) { finish(); return; }
     else { state.finished = false; }
-    updateClock();
+    updateClock({ renderBoard: false });
+    if (opts.preview) return;
     renderBoard(true);
     renderMyBar();
     renderRecap();
     savePrefs();
   }
 
-  function seekFrac(f) { seekTo(f * state.view.virtualDuration); }
+  function seekFrac(f, preview) { seekTo(f * state.view.virtualDuration, { preview: !!preview }); }
+
+  function scheduleDragPreview(ms) {
+    state.dragPreviewMs = ms;
+    if (state.dragPreviewRaf) return;
+    state.dragPreviewRaf = requestAnimationFrame(function () {
+      state.dragPreviewRaf = 0;
+      if (!state.dragging || state.dragPreviewMs == null) return;
+      seekTo(state.dragPreviewMs, { preview: true });
+    });
+  }
 
   var lastAutoSave = 0;
   function tick(ts) {
     requestAnimationFrame(tick);
-    if (!state.view) return;
+    if (!state.view || state.dragging) return;
     if (!state.playing) { lastAutoSave = 0; return; }
     syncPlayed();
     if (state.elapsed >= state.view.virtualDuration) {
       finish();
-      renderBoard(true);
     } else {
-      updateClock();
-      if (ts - state.lastRender > 90) renderBoard(false);
+      if (ts - state.lastClockPaint >= 100) updateClock();
+      if (ts - state.lastBoardCheck >= 100) {
+        state.lastBoardCheck = ts;
+        renderBoard(false);
+      }
     }
     if (!lastAutoSave || ts - lastAutoSave >= 5000) {
       lastAutoSave = ts;
@@ -473,9 +693,10 @@
     return null;
   }
 
-  async function applyPayload(payload) {
+  async function applyPayload(payload, loadSeq) {
     var ds = VP.buildDataset(payload);
     var key = await VPRecords.contestKey(ds);
+    if (loadSeq != null && loadSeq !== state.dataLoadSeq) return;
     var target = state.resumeTarget;
     if (target && target.contestKey !== key) {
       throw new Error('加载的数据与上次未完成训练不一致。原进度仍保留在本机，请重新选择正确的榜单或文件。');
@@ -487,7 +708,10 @@
     state.key = key;
     state.contestKey = key;
     state.sessionSource = sessionSourceOf(payload);
+    state.qojKey = (state.sessionSource.kind === 'online' && Data.boardPath(state.contestInput)) || key;
     state.selected = null;
+    state.search = '';
+    els.search.value = '';
     if (state.referenceTeamId && !ds.teams.some(function (t) { return t.id === state.referenceTeamId; })) {
       state.referenceTeamId = null;
     }
@@ -506,7 +730,6 @@
     state.finished = false;
     state.playing = false;
     state.frozen = false;
-    state.myBarCollapsed = false;
     state.recapOpen = true;
     myBarSig = '';
     recapCache = { standings: null, view: null, myTeamId: null, onlyOfficial: null, value: undefined };
@@ -519,9 +742,11 @@
     anchorPlay();
     state.myTeamId = state.myTeam ? state.myTeam.id : null;
     rebuildView();
+    initStandingsWorker();
     updateTicks();
     $$('#modeSeg button').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === state.mode); });
 
+    $('#app').classList.remove('intro');
     els.emptyState.hidden = true;
     els.board.hidden = false;
     els.drawer.hidden = true;
@@ -531,7 +756,11 @@
     updateHeader();
     buildTableHeader();
     state.rowCache.clear();
+    state.rowPool.length = 0;
+    state.renderedWindow = null;
     state.emptyTr = null;
+    var boardWrap = $('#boardWrap');
+    if (boardWrap) boardWrap.scrollTop = 0;
     els.tbody.innerHTML = '';
     updatePlayButton();
     updateClock();
@@ -553,6 +782,7 @@
 
   function rebuildView() {
     if (!state.dataset) return;
+    clearStandingsMemo();
     state.myTeamId = state.myTeam ? state.myTeam.id : null;
     state.dataset.myTeam = state.myTeam;
     state.dataset.myRuns = state.myRuns;
@@ -599,6 +829,7 @@
     if (!state.dataset) return;
     var c = state.dataset.contest;
     els.contestName.textContent = c.name;
+    els.contestName.title = c.name;
     var parts = [];
     parts.push('<b>' + VP.fmtHMS(c.durationMs) + '</b> 时长');
     parts.push('<b>' + state.dataset.teams.length + '</b> 队');
@@ -650,7 +881,9 @@ function updateStatus() {
     if (!state.dataset) { els.statusLeft.textContent = '未加载数据'; els.statusRight.textContent = ''; return; }
     var c = state.dataset.contest;
     var left = state.dataset.teams.length + ' 队 · ' + state.dataset.runs.length + ' 提交';
-    if (state.source) left += ' · ' + (state.source.length > 74 ? state.source.slice(0, 74) + '…' : state.source);
+    var active = qojContest();
+    if (active.url) left += ' · QOJ #' + qojId(active.url);
+    els.statusLeft.title = state.source || '';
     els.statusLeft.textContent = left;
     var right = [];
     if (c.frozenMs > 0) {
@@ -683,10 +916,15 @@ function updateStatus() {
     };
   }
 
-  /** 题目标签配色：暗色气球（尤其黑色）在深色背景上要提亮，保证可读 */
-  function problemStyle(hex) {
-    var rgb = hexToRgb(hex);
-    if (!rgb) return { color: '#cfe3f5', background: 'rgba(255,255,255,.06)', borderColor: 'var(--border-soft)' };
+  var problemPalette = [
+    '#58c4f6', '#f6b84c', '#b68cff', '#57d6a1', '#ff7f8a',
+    '#f08bc9', '#a8d75b', '#f29a62', '#63d3d9', '#c2a0ff',
+    '#e6c84f', '#80a9ff', '#ff9eae', '#7dd4ae'
+  ];
+
+  /** 每题使用稳定的独立色相。榜单结果继续用绿、红、琥珀表示判题状态。 */
+  function problemStyle(index) {
+    var rgb = hexToRgb(problemPalette[index % problemPalette.length]);
     var lum = (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
     var text = rgb;
     if (lum < 0.5) text = mixRgb(rgb, { r: 255, g: 255, b: 255 }, Math.min(0.78, 0.35 + (0.5 - lum) * 1.1));
@@ -699,27 +937,30 @@ function updateStatus() {
 
   function buildTableHeader() {
     var ps = state.view.problems;
-    var minBoardWidth = Math.max(860, 386 + ps.length * 46);
+    var minBoardWidth = Math.max(1060, 520 + ps.length * 46);
     if (els.board.style.setProperty) els.board.style.setProperty('--board-min-width', minBoardWidth + 'px');
-    var html = '<tr><th class="c-rank">#</th><th class="c-team">队伍</th>' +
-      '<th class="c-solved">过题</th><th class="c-penalty">罚时</th>';
-    ps.forEach(function (p) {
-      var st = problemStyle(p.color);
+    var html = '<tr><th class="c-rank" style="width:4%">#</th><th class="c-team" style="width:38%">队伍</th>' +
+      '<th class="c-solved" style="width:7%">过题</th><th class="c-penalty" style="width:8%">罚时</th>';
+    ps.forEach(function (p, i) {
+      var st = problemStyle(i);
       var css = 'color:' + st.color + ';background:' + st.background + ';border-color:' + st.borderColor + ';';
-      html += '<th class="c-prob" title="' + esc(p.label + (p.title ? ' · ' + p.title : '')) + '">' +
+      html += '<th class="c-prob" style="width:' + (43 / ps.length) + '%" title="' + esc(p.label + (p.title ? ' · ' + p.title : '')) + '">' +
         '<span class="plabel" style="' + css + '">' + esc(p.label) + '</span></th>';
     });
     html += '</tr>';
     els.head.innerHTML = html;
   }
 
-  function rowSignature(row, P) {
+  function rowSignature(row, P, firstMap) {
     var s = row.rank + '|' + row.solved + '|' + row.penalty + '|' + (row.medal || '') +
       '|' + (row.team.id === state.myTeamId ? 'M' : '') +
-      '|' + (state.showMedals ? 1 : 0) + '|' + (state.selected === row.team.id ? 1 : 0);
+      '|' + (state.referenceTeamId === row.team.id ? 'R' : '') +
+      '|' + (state.showMedals ? 1 : 0) + '|' + (state.selected === row.team.id ? 1 : 0) +
+      '|' + (state.jumpTeamId === row.team.id ? 'J' : '') + '|' + state.mode;
     for (var i = 0; i < P; i++) {
       var c = row.cells[i];
-      s += c.state + (c.attempts || 0) + (c.minutes != null ? c.minutes : '') + ',';
+      s += c.state + (c.attempts || 0) + (c.minutes != null ? c.minutes : '') +
+        (c.state === 'AC' && firstMap && firstMap.get(i) === c.t ? 'F' : '') + ',';
     }
     return s;
   }
@@ -762,6 +1003,9 @@ function updateStatus() {
     var cells = [];
     for (var i = 0; i < P; i++) {
       var td = el('td', 'p-cell');
+      var accent = problemPalette[i % problemPalette.length];
+      td.style.cssText = '--problem-tint:color-mix(in srgb, ' + accent + ' 6%, transparent);' +
+        '--problem-border:color-mix(in srgb, ' + accent + ' 22%, var(--line-subtle))';
       var cs = el('span', 'cell');
       td.appendChild(cs);
       tr.appendChild(td);
@@ -782,6 +1026,7 @@ function updateStatus() {
     if (team.id === state.myTeamId) rec.tr.classList.add('my-team');
     if (team.id === state.referenceTeamId) rec.tr.classList.add('reference-team');
     if (state.selected === team.id) rec.tr.classList.add('selected');
+    if (state.jumpTeamId === team.id) rec.tr.classList.add('jump-target');
 
     rec.badge.textContent = row.rank;
     rec.name.textContent = team.name;
@@ -872,13 +1117,27 @@ function updateStatus() {
       state.standingsElapsed <= state.elapsed &&
       !VP.hasRunsBetween(view, state.standingsElapsed, state.elapsed));
 
+    if (!reuse) {
+      var memoStandings = recallStandings(state.elapsed, state.frozen, state.officialOnly);
+      if (memoStandings) {
+        state.standings = memoStandings;
+        state.standingsView = view;
+        state.standingsFrozen = state.frozen;
+        state.standingsOnlyOfficial = state.officialOnly;
+        reuse = true;
+      }
+    }
+
+    if (reuse) state.standingsElapsed = state.elapsed;
+    if (reuse && state.standingsWorkerPending && state.standingsWorkerReady) {
+      state.standingsWorkerLatest = ++state.standingsWorkerSeq;
+      state.standingsWorkerPending = 0;
+    }
     var renderKey = (reuse ? 'S' : 'N') + '|' + (state.frozen ? 1 : 0) + '|' +
       (state.finished ? 1 : 0) + '|' + (state.officialOnly ? 1 : 0) + '|' +
       (state.showMedals ? 1 : 0) + '|' + (state.selected || '') + '|' + q;
     if (!force && renderKey === state.renderKey) {
       state.lastRender = performance.now();
-      renderMyBar();
-      renderRecap();
       return;
     }
     state.renderKey = renderKey;
@@ -886,6 +1145,11 @@ function updateStatus() {
     var t0 = state.lastRender;
 
     var stand = state.standings;
+    if (!reuse && state.standingsWorker && !state.standingsWorkerFailed) {
+      if (!state.standingsWorkerReady || state.standingsWorkerView !== view) {
+        if (state.standingsWorkerView === view || rebuildStandingsWorker()) return;
+      } else if (requestStandingsWorker()) return;
+    }
     if (!reuse) {
       stand = VP.computeStandings(view, state.elapsed, state.frozen, { onlyOfficial: state.officialOnly });
       state.standings = stand;
@@ -893,6 +1157,7 @@ function updateStatus() {
       state.standingsView = view;
       state.standingsFrozen = state.frozen;
       state.standingsOnlyOfficial = state.officialOnly;
+      rememberStandings(stand, state.elapsed, state.frozen, state.officialOnly);
     }
 
     var rows = stand.rows;
@@ -900,45 +1165,106 @@ function updateStatus() {
 
     var tbody = els.tbody;
     var P = view.problems.length;
+    var searchIndex = state.searchIndex;
+    if (state.searchIndexView !== view) {
+      state.searchIndexView = view;
+      searchIndex = new Map();
+      for (var si = 0; si < view.teams.length; si++) {
+        var st = view.teams[si];
+        searchIndex.set(st.id, [st.name, st.org, st.id, st.location].filter(Boolean).join(' ').toLowerCase());
+      }
+      state.searchIndex = searchIndex;
+    }
+    var visibleRows = state.visibleRows;
+    if (state.visibleRowsSource !== stand || state.visibleRowsQuery !== q) {
+      visibleRows = [];
+      for (var fr = 0; fr < rows.length; fr++) {
+        var filteredRow = rows[fr];
+        if (!q || (searchIndex.get(filteredRow.team.id) || '').indexOf(q) >= 0) visibleRows.push(filteredRow);
+      }
+      state.visibleRowsSource = stand;
+      state.visibleRowsQuery = q;
+      state.visibleRows = visibleRows;
+    }
+    var wrap = $('#boardWrap');
+    var rowHeight = 44;
+    var overscan = 12;
+    var headerHeight = els.head ? els.head.getBoundingClientRect().height : 0;
+    var first = Math.min(visibleRows.length, Math.max(0, Math.floor(Math.max(0, (wrap ? wrap.scrollTop : 0) - headerHeight) / rowHeight) - overscan));
+    var count = Math.ceil((wrap && wrap.clientHeight || 600) / rowHeight) + overscan * 2;
+    var last = Math.max(first, Math.min(visibleRows.length, first + count));
+    var windowState = state.renderedWindow;
+    var sameWindow = !!(windowState && windowState.standings === stand &&
+      windowState.query === q && windowState.first === first && windowState.last === last &&
+      windowState.selected === state.selected && windowState.myTeamId === state.myTeamId &&
+      windowState.referenceTeamId === state.referenceTeamId && windowState.jumpTeamId === state.jumpTeamId &&
+      windowState.showMedals === state.showMedals && windowState.mode === state.mode &&
+      windowState.finished === state.finished && windowState.frozen === state.frozen &&
+      windowState.officialOnly === state.officialOnly);
+    if (sameWindow) {
+      state.lastRender = performance.now();
+      return;
+    }
+    if (!state.topSpacer) {
+      state.topSpacer = el('tr', 'board-spacer');
+      state.topSpacerCell = el('td');
+      state.topSpacer.appendChild(state.topSpacerCell);
+      state.bottomSpacer = el('tr', 'board-spacer');
+      state.bottomSpacerCell = el('td');
+      state.bottomSpacer.appendChild(state.bottomSpacerCell);
+    }
+    state.topSpacerCell.colSpan = 4 + P;
+    state.bottomSpacerCell.colSpan = 4 + P;
+    state.topSpacerCell.style.height = (first * rowHeight) + 'px';
+    state.bottomSpacerCell.style.height = ((visibleRows.length - last) * rowHeight) + 'px';
+    state.topSpacerCell.style.padding = '0';
+    state.bottomSpacerCell.style.padding = '0';
     var kept = new Set();
-    var prev = null;
-    var visible = 0;
+    var fragment = document.createDocumentFragment();
+    var visible = Math.max(0, last - first);
+    fragment.appendChild(state.topSpacer);
 
-    for (var r = 0; r < rows.length; r++) {
-      var row = rows[r];
+    for (var r = first; r < last; r++) {
+      var row = visibleRows[r];
       var rec = state.rowCache.get(row.team.id);
       if (!rec) {
-        rec = createRow(row, P);
+        rec = state.rowPool.length && state.rowPool[state.rowPool.length - 1].cells.length === P
+          ? state.rowPool.pop() : createRow(row, P);
         state.rowCache.set(row.team.id, rec);
       }
       kept.add(row.team.id);
-      var show = !q || matchTeam(row.team, q);
-      rec.tr.hidden = !show;
-      if (show) visible++;
-      var sig = rowSignature(row, P);
-      if (force || rec.sig !== sig) {
+      var sig = rowSignature(row, P, firstMap);
+      if (rec.sig !== sig) {
         updateRow(rec, row, firstMap);
         rec.sig = sig;
       }
-      var expected = prev ? prev.nextSibling : tbody.firstChild;
-      if (expected !== rec.tr) tbody.insertBefore(rec.tr, expected);
-      prev = rec.tr;
+      fragment.appendChild(rec.tr);
     }
+    fragment.appendChild(state.bottomSpacer);
+    tbody.replaceChildren(fragment);
 
     state.rowCache.forEach(function (rec, id) {
       if (!kept.has(id)) {
-        rec.tr.remove();
         state.rowCache.delete(id);
+        rec.sig = '';
+        state.rowPool.push(rec);
       }
     });
+    state.renderedWindow = {
+      standings: stand, query: q, first: first, last: last,
+      selected: state.selected, myTeamId: state.myTeamId,
+      referenceTeamId: state.referenceTeamId, jumpTeamId: state.jumpTeamId,
+      showMedals: state.showMedals, mode: state.mode,
+      finished: state.finished, frozen: state.frozen, officialOnly: state.officialOnly
+    };
 
-    if (!visible) {
+    if (!visibleRows.length) {
       if (!state.emptyTr) {
         var empty = el('tr');
         var td = el('td');
         td.colSpan = 4 + P;
         td.style.textAlign = 'center';
-        td.style.color = 'var(--text-mute)';
+        td.style.color = 'var(--text-tertiary)';
         td.style.padding = '26px 0';
         td.textContent = '没有匹配的队伍';
         empty.appendChild(td);
@@ -949,10 +1275,16 @@ function updateStatus() {
       state.emptyTr.remove();
     }
 
-    if (state.selected && !reuse) {
-      // 详情面板里名次可能变化，保持同步
-      if (!els.drawer.hidden && els.drawer.classList.contains('open') && state.drawerKind === 'team') {
-        updateDrawerStats();
+    if (drawerActive && (!windowState || windowState.standings !== stand)) {
+      if (state.drawerKind === 'team') updateDrawerStats();
+      if (state.drawerKind === 'my' && state.myTeamId) {
+        var mine = rows.find(function (r) { return r.team.id === state.myTeamId; });
+        var stats = $$('.dt-stats b', els.drawerBody);
+        if (mine && stats.length === 3) {
+          stats[0].textContent = mine.rank;
+          stats[1].textContent = mine.solved;
+          stats[2].textContent = mine.penalty;
+        }
       }
     }
 
@@ -965,6 +1297,9 @@ function updateStatus() {
     };
     renderMyBar();
     renderRecap();
+    if (state.standings && state.standingsView === state.view) {
+      document.documentElement.dataset.ready = '1';
+    }
   }
 
   /* ---------------- 队伍详情抽屉 ---------------- */
@@ -981,8 +1316,12 @@ function updateStatus() {
     drawerActive = false;
     els.drawer.classList.remove('open');
     setTimeout(function () { if (!els.drawer.classList.contains('open')) els.drawer.hidden = true; }, 220);
+    var previousSelected = state.selected;
     state.selected = null;
-    renderBoard(true);
+    if (previousSelected) {
+      var previousRec = state.rowCache.get(previousSelected);
+      if (previousRec) previousRec.tr.classList.remove('selected');
+    }
     renderNotices();
   }
 
@@ -1007,12 +1346,18 @@ function updateStatus() {
       row = full.rows.find(function (r) { return r.team.id === teamId; });
     }
     if (!row) return;
+    var previousSelected = state.selected;
     state.selected = teamId;
     state.drawerRow = row;
     openDrawer('team', '队伍详情');
     els.drawerBody.scrollTop = 0;
     renderTeamDrawer(row);
-    renderBoard(true);
+    if (previousSelected && previousSelected !== teamId) {
+      var previousRec = state.rowCache.get(previousSelected);
+      if (previousRec) previousRec.tr.classList.remove('selected');
+    }
+    var selectedRec = state.rowCache.get(teamId);
+    if (selectedRec) selectedRec.tr.classList.add('selected');
   }
 
   function renderTeamDrawer(row) {
@@ -1102,6 +1447,42 @@ function updateStatus() {
 
   /* ---------------- 我的队伍 ---------------- */
 
+  function createMyTeam(continueToQoj) {
+    if (state.myTeam) {
+      if (continueToQoj) openQojModal();
+      return true;
+    }
+    if (!state.dataset) { toast('先加载一场比赛', 'err'); return false; }
+    var nameEl = $('#teamSetupName');
+    var orgEl = $('#teamSetupOrg');
+    var name = String(nameEl ? nameEl.value : '我').trim() || '我';
+    var org = String(orgEl ? orgEl.value : '本机').trim() || '本机';
+    state.myTeam = {
+      id: VP.ME_ID, name: name, org: org,
+      official: true, unofficial: false, girl: false, members: [], coaches: [], location: '', custom: true
+    };
+    state.myTeamId = state.myTeam.id;
+    rebuildView();
+    saveMy();
+    renderBoard(true);
+    if (drawerActive && state.drawerKind === 'my') renderMyTeamDrawer();
+    updateStatus();
+    closeModal($('#teamSetupOverlay'));
+    toast('已创建我的队伍：' + name, 'ok');
+    if (continueToQoj) runMyBarAction('qoj');
+    return true;
+  }
+
+  function openTeamSetupForQoj() {
+    if (!state.dataset) { toast('先加载一场比赛', 'err'); return; }
+    var name = $('#teamSetupName');
+    var org = $('#teamSetupOrg');
+    if (name) name.value = '我';
+    if (org) org.value = '本机';
+    openModal('#teamSetupOverlay');
+    if (name) setTimeout(function () { name.focus(); name.select(); }, 0);
+  }
+
   function openMyTeam() {
     if (!state.dataset) { toast('先加载一场比赛', 'err'); return; }
     openDrawer('my', '我的队伍');
@@ -1161,19 +1542,7 @@ function updateStatus() {
         '<details class="mt-more"><summary>更多设置</summary><div class="mt-more-body">' +
         '<button class="btn ghost" id="myReference">选择参照队伍（只读）</button></div></details>';
       els.drawerBody.innerHTML = html;
-      $('#myCreate').addEventListener('click', function () {
-        state.myTeam = {
-          id: VP.ME_ID, name: '我', org: '本机',
-          official: true, unofficial: false, girl: false, members: [], coaches: [], location: '', custom: true
-        };
-        state.myTeamId = state.myTeam.id;
-        rebuildView();
-        saveMy();
-        renderBoard(true);
-        renderMyTeamDrawer();
-        updateStatus();
-        toast('已创建我的队伍：我 · 本机', 'ok');
-      });
+      $('#myCreate').addEventListener('click', function () { createMyTeam(false); });
       $('#myReference').addEventListener('click', function () { joinExisting(); });
       return;
     }
@@ -1191,7 +1560,6 @@ function updateStatus() {
 
     html += '<div class="mt-actions">' +
       '<button class="btn primary" id="myRecord">记录提交</button>' +
-      '<button class="btn ghost" id="myQoj">提交到 QOJ</button>' +
       '</div>';
     if (state.referenceTeamId) {
       var refTeam = state.dataset.teams.find(function (t) { return t.id === state.referenceTeamId; });
@@ -1222,7 +1590,7 @@ function updateStatus() {
     html += '</div>';
     html += renderPendingJobsHtml();
 
-    html += '<div class="dt-section"><h4>QOJ</h4><div style="font-size:12px;color:var(--text-mute)">' +
+    html += '<div class="dt-section"><h4>QOJ 设置</h4><div style="font-size:12px;color:var(--text-mute)">' +
       (state.qoj.available
         ? (state.qoj.loggedIn
           ? '<span class="qoj-dot on"></span>已登录 ' + esc(state.qoj.user || '')
@@ -1235,7 +1603,6 @@ function updateStatus() {
     els.drawerBody.innerHTML = html;
 
     $('#myRecord').addEventListener('click', function () { openRecordModal(); });
-    $('#myQoj').addEventListener('click', function () { openQojModal(); });
     $('#myQojSettings').addEventListener('click', function () { openQojModal('account'); });
     $('#myReference').addEventListener('click', function () { joinExisting(); });
     $('#myChange').addEventListener('click', function () {
@@ -1371,9 +1738,9 @@ function updateStatus() {
     try { parsed = VPRecords.parseManualTime($('#recordTime').value, state.view.virtualDuration); }
     catch (e) { toast(e.message, 'err'); return; }
     var t = parsed.ms;
-    var beforeRow = state.standings && state.standings.rows.find(function (r) { return r.team.id === state.myTeamId; });
-    var beforeSolved = beforeRow ? beforeRow.solved : 0;
-    var beforePenalty = beforeRow ? beforeRow.penalty : 0;
+    var unchanged = !recordState.editId && recordState.verdict === 'AC' && state.myRuns.some(function (run) {
+      return run.p === recordState.p && run.st === 'AC' && run.t <= t;
+    });
     if (recordState.editId) {
       var target = state.myRuns.find(function (r) { return String(r.id) === recordState.editId; });
       if (!target || target.origin === 'qoj') { toast('QOJ 自动入榜的记录不能手动改写', 'err'); return; }
@@ -1398,9 +1765,6 @@ function updateStatus() {
     if (drawerActive && state.drawerKind === 'my') renderMyTeamDrawer();
     closeModal($('#recordOverlay'));
     var label = state.view.problems[recordState.p].label;
-    var afterRow = state.standings && state.standings.rows.find(function (r) { return r.team.id === state.myTeamId; });
-    var unchanged = recordState.verdict === 'AC' && beforeRow && afterRow &&
-      afterRow.solved <= beforeSolved && afterRow.penalty >= beforePenalty && !recordState.editId;
     var what = recordState.verdict === 'AC' ? '通过' : recordState.verdict === 'CE' ? '编译错误（不计罚时）' : '失败';
     toast((recordState.editId ? '已修改 ' : '已记录 ') + label + ' ' + what + ' @ ' + VP.fmtClock(t) +
       (unchanged ? '（该题已有更早 AC，这条保留为提交记录，不改变成绩）' : ''), unchanged ? '' : 'ok');
@@ -1451,6 +1815,10 @@ function updateStatus() {
       renderResumePrompt();
     }
     if (m.id === 'dataOverlay') {
+      ++boardPicker.request;
+      ++qojPicker.request;
+      clearTimeout(boardPicker.timer);
+      clearTimeout(qojPicker.timer);
       state.dataLoadSeq = (state.dataLoadSeq || 0) + 1;
       state.fileLoading = false;
       state.onlineLoading = false;
@@ -1569,61 +1937,38 @@ function updateStatus() {
     });
     $$('.tab-panel', $('.modal-data')).forEach(function (p) { p.hidden = p.dataset.panel !== tab; });
     var loadBtn = $('#btnLoadOnline');
+    $('#loadStatus').hidden = tab !== 'online';
     if (loadBtn) loadBtn.style.display = tab === 'online' ? '' : 'none';
-  }
-
-  function syncDataQojSummary() {
-    var dq = $('#dataQoj');
-    var out = $('#dataQojSummary');
-    if (!out) return;
-    var raw = dq ? String(dq.value || '').trim() : '';
-    if (!raw) {
-      out.textContent = '未关联';
-      out.removeAttribute('title');
-      return;
-    }
-    var short = raw;
-    var m = /^https?:\/\/qoj\.ac\/contest\/(\d+)/i.exec(raw);
-    if (m) short = '#' + m[1];
-    else if (/^\d+$/.test(raw)) short = '#' + raw;
-    if (short.length > 40) short = short.slice(0, 39) + '…';
-    out.textContent = short;
-    out.setAttribute('title', raw);
   }
 
   function openDataModal(tab, opts) {
     state.dataReturnToQoj = !!(opts && opts.returnToQoj);
-    els.dataUrl.value = state.contestInput || state.source || (loadPrefs().contestPath || '');
-    var dq = $('#dataQoj');
-    if (dq) {
-      dq.value = state.dataset ? (qojContest().url || '') : '';
-      dq.dataset.prefill = dq.value;
-      dq.dataset.forKey = state.dataset ? qojContestKey() : '';
-    }
-    syncDataQojSummary();
-    renderRecent();
+    var online = (tab || (state.resumeTarget ? 'local' : 'online')) === 'online';
+    els.dataUrl.value = '';
+    state.pendingBoardMeta = null;
     setLoadStatus('');
-    setDataTab(tab || (state.resumeTarget ? 'local' : 'online'));
+    setDataTab(online ? 'online' : 'local');
+    $('#dataQojDetails').open = true;
     openModal('#dataOverlay');
+    resetMatch();
+    if (state.dataset) {
+      var c = state.dataset.contest;
+      var day = c.startMs ? new Date(c.startMs + 8 * 3600000).toISOString().slice(0, 10) : '';
+      pickBoard(state.contestInput || state.source || c.name, c.name, day, true, state.boardEnglishTitle);
+    }
+    if (online) {
+      loadBoardPicker('');
+      (state.dataReturnToQoj ? $('#dataQoj') : els.dataUrl).focus();
+    }
   }
 
-  function renderRecent() {
-    var list = Data.getRecent().filter(function (r) {
-      return r && r.path && !/^本地文件\s*·/.test(r.path);
-    });
-    var box = $('#recentList');
-    if (!list.length) { box.innerHTML = '<span class="recent-empty">还没有加载记录</span>'; return; }
-    box.innerHTML = list.map(function (r) {
-      return '<button class="chip" data-path="' + esc(r.path) + '">' + esc(r.name || r.path) + '</button>';
-    }).join('');
-    $$('[data-path]', box).forEach(function (b) {
-      b.addEventListener('click', function () {
-        els.dataUrl.value = b.dataset.path;
-        els.dataUrl.focus();
-        els.dataUrl.select();
-        toast('已填入最近的榜单，确认后点“加载榜单”。', '');
-      });
-    });
+  function setPickerBusy(busy) {
+    $('.contest-columns').inert = busy;
+    $$('#dataTabs button').forEach(function (b) { b.disabled = busy; });
+    var btn = $('#btnLoadOnline');
+    var current = state.pendingBoardMeta && state.pendingBoardMeta.current;
+    btn.disabled = busy || !state.pendingBoardMeta;
+    btn.textContent = busy ? '加载中…' : current ? '保存关联' : '加载榜单';
   }
 
   function setLoadStatus(text, kind) {
@@ -1651,71 +1996,93 @@ function updateStatus() {
   }
 
   async function doLoadOnline(opts) {
-    opts = opts || {};
-    var input = els.dataUrl.value.trim();
-    if (!input) { setLoadStatus('请填写榜单链接或路径', 'error'); return; }
-    if (!opts.resume && !confirmReplaceTraining()) return;
-    if (!opts.resume) state.resumeTarget = null;
-    if (state.onlineLoading) return;
+    if (state.onlineLoading || state.fileLoading) return;
+    var resume = opts && opts.resume;
+    var meta = resume ? { path: els.dataUrl.value.trim() } : state.pendingBoardMeta;
+    if (!meta) return;
+    if (!resume && !meta.current && !confirmReplaceTraining()) return;
+    if (!resume) state.resumeTarget = null;
     var loadSeq = ++state.dataLoadSeq;
     state.onlineLoading = true;
-    var dqEl = $('#dataQoj');
-    var qojUrl = dqEl ? dqEl.value.trim() : '';
-    var btn = $('#btnLoadOnline');
-    btn.disabled = true;
-    setLoadStatus('加载中 …', 'loading');
+    setPickerBusy(true);
+    function progress(msg) {
+      if (loadSeq === state.dataLoadSeq) setLoadStatus(msg, 'loading');
+    }
     try {
-      var isLocal = /^(\.\/|fixtures\/|local:|https?:\/\/127\.0\.0\.1)/.test(input);
-      var payload = isLocal
-        ? await Data.loadDemo(input.replace(/^local:/, ''), function (msg) { setLoadStatus(msg, 'loading'); })
-        : await Data.loadOnline(input, function (msg) { setLoadStatus(msg, 'loading'); });
-      if (loadSeq !== state.dataLoadSeq) return;
-      await applyPayload(payload);
-      var backToQoj = state.dataReturnToQoj;
-      state.dataReturnToQoj = false;
-      closeModal($('#dataOverlay'));
-      // 换了另一场比赛时，输入框里残留的上一场链接不能顺带给新比赛
-      if (qojUrl && dqEl && dqEl.dataset.prefill === qojUrl &&
-          dqEl.dataset.forKey && dqEl.dataset.forKey !== qojContestKey()) {
-        qojUrl = '';
+      if (!meta.current) {
+        progress('正在加载榜单…');
+        var input = meta.path;
+        var payload = /^(?:\.\/|fixtures\/|local:|https?:\/\/127\.0\.0\.1)/.test(input)
+          ? await Data.loadDemo(input.replace(/^local:/, ''), progress)
+          : await Data.loadOnline(input, progress);
+        if (loadSeq !== state.dataLoadSeq) return;
+        await applyPayload(payload, loadSeq);
+        if (loadSeq !== state.dataLoadSeq) return;
       }
-      await applyQojForContest(qojUrl);
-      if (backToQoj) openQojModal();
     } catch (e) {
       if (loadSeq !== state.dataLoadSeq) return;
-      setLoadStatus(e.message || String(e), 'error');
-      toast('加载失败：' + (e.message || String(e)), 'err');
-    } finally {
-      if (loadSeq === state.dataLoadSeq) {
-        state.onlineLoading = false;
-        btn.disabled = false;
+      var msg = /404/.test(e.message) ? '找不到这场榜单，请检查链接或换一场比赛。'
+        : /不一致/.test(e.message) ? '比赛与上次训练不一致，已保留原进度。'
+        : '榜单加载失败，请检查网络后重试。';
+      if (resume) { state.resumeTarget = null; toast(msg, 'err'); }
+      else {
+        setPickerBusy(false);
+        setLoadStatus(msg, 'error');
+        els.dataUrl.focus();
+        els.dataUrl.select();
       }
+      return;
+    } finally {
+      if (loadSeq === state.dataLoadSeq) state.onlineLoading = false;
     }
+
+    var back = state.dataReturnToQoj;
+    state.dataReturnToQoj = false;
+    closeModal($('#dataOverlay'));
+    setPickerBusy(false);
+    if (!back && !meta.current && !resume) els.btnPlay.focus();
+    await finishAssociation(meta, back);
   }
 
-  async function applyQojForContest(input) {
-    if (!state.dataset) return;
-    syncDataQojSummary();
-    var raw = String(input || '').trim();
-    if (raw) {
-      var url = qojUrlOf(raw);
-      if (!url) { toast('没看懂 QOJ 比赛链接，示例：https://qoj.ac/contest/1234', 'err'); return; }
-      if (!state.qoj.available) {
-        var c0 = qojContest();
-        c0.url = url;
-        saveQoj();
-        renderQojContest();
-        return;
-      }
-      await adoptQojContest(url);
-      return;
+  // 比赛可以立即播放。推荐晚到时只允许写入发起加载的这一场。
+  async function finishAssociation(meta, back) {
+    var ds = state.dataset, link = qojContest(), original = link.url;
+    var revision = ++state.linkRevision;
+    if (meta.match && !meta.manual && !meta.url) {
+      els.statusLeft.textContent += ' · 正在匹配 QOJ…';
+      await meta.match;
     }
+    if (revision !== state.linkRevision || ds !== state.dataset || link !== qojContest() || link.url !== original) return;
+    if (!meta.manual && !meta.url && !link.url && !link.manual && (!meta.start || !meta.name) && state.qoj.available) {
+      els.statusLeft.textContent = ds.teams.length + ' 队 · ' + ds.runs.length + ' 提交 · 正在匹配 QOJ…';
+      var result = await findQoj({ path: meta.path, name: ds.contest.name, en: meta.en || state.boardEnglishTitle || '',
+        start: ds.contest.startMs }).catch(function () { return null; });
+      if (revision !== state.linkRevision || ds !== state.dataset || link !== qojContest() || link.url !== original) return;
+      if (result && result.best) meta.url = qojUrlOf(result.best);
+    }
+    var pending = applyQojForContest(meta);
+    if (back) openQojModal('submit');
+    if (meta.current && !back) toast(link.url ? '已保存 QOJ 关联' : '本场未关联 QOJ', 'ok');
+    await pending;
+  }
+
+  // 唯一提交入口。没有作出选择（恢复训练、目录失败）时保留本场已有绑定。
+  async function applyQojForContest(meta) {
     var c = qojContest();
-    if (c.url && !Object.keys(c.mapping || {}).length && state.qoj.available) {
-      await loadQojProblems(c.url);
-    } else {
-      renderQojContest();
+    if (meta.url || meta.manual) {
+      if (c.url !== meta.url) {
+        c.mapping = {};
+        c.problems = [];
+        delete c.editorial;
+        delete c.editorialErrAt;
+      }
+      c.url = meta.url;
+      c.manual = !!meta.manual;
+      saveQoj();
     }
+    renderQojContest();
+    if (c.url && !Object.keys(c.mapping).length && state.qoj.available && state.qoj.loggedIn)
+      await loadQojProblems(c.url);
   }
 
   async function doLoadFiles(files, opts) {
@@ -1742,11 +2109,12 @@ function updateStatus() {
     try {
       var payload = await Data.loadFiles(list);
       if (fileSeq !== state.dataLoadSeq) return;
-      await applyPayload(payload);
+      await applyPayload(payload, fileSeq);
+      if (fileSeq !== state.dataLoadSeq) return;
       state.dataReturnToQoj = false;
       try { $('#fileInput').value = ''; } catch (eClear) { }
       closeModal($('#dataOverlay'));
-      await applyQojForContest('');
+      await finishAssociation({ path: '' }, false);
     } catch (e) {
       if (fileSeq !== state.dataLoadSeq) return;
       setLoadStatus(e.message || String(e), 'error');
@@ -1844,9 +2212,8 @@ function updateStatus() {
     els.myBarRank = $('#myBarRank');
     els.myBarSolved = $('#myBarSolved');
     els.myBarPenalty = $('#myBarPenalty');
-    els.myBarRecord = $('#myBarRecord');
+    els.myBarQoj = $('#myBarQoj');
     els.myBarTodo = $('#myBarTodo');
-    els.myBarToggle = $('#myBarToggle');
     els.recap = $('#recap');
     els.recapRange = $('#recapRange');
     els.recapToggle = $('#recapToggle');
@@ -1858,11 +2225,6 @@ function updateStatus() {
   function prefersReducedMotion() {
     try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
     catch (e) { return false; }
-  }
-
-  function editorialVisible() {
-    var btn = $('#btnEditorial');
-    return !!(btn && !btn.hidden);
   }
 
   function renderMyBar() {
@@ -1884,47 +2246,42 @@ function updateStatus() {
         if (qojJobs[j] && qojJobs[j].contestKey === state.key) jobs.push(qojJobs[j]);
       }
     }
-    var hasEditorial = editorialVisible();
     var data = VPTrainingBar.derive({
       hasTeam: !!state.myTeam, teamName: state.myTeam ? state.myTeam.name : '',
-      myRow: row, finished: !!state.finished, hasEditorial: hasEditorial, jobs: jobs
+      myRow: row, jobs: jobs
     });
     var hasTeam = !!state.myTeam;
+    var qojLinked = !!(state.dataset && qojContest().url);
     var todoRecord = data.todo.kind === 'record';
     var sig = [data.teamName, data.rank, data.solved, data.penalty, data.todo.kind, data.todo.count,
-      hasEditorial ? 1 : 0, state.myBarCollapsed ? 1 : 0, hasTeam ? 1 : 0].join('|');
+      hasTeam ? 1 : 0, qojLinked ? 1 : 0].join('|');
     if (sig === myBarSig && !els.myBar.hidden) return;
     myBarSig = sig;
     var dash = function (v) { return v == null ? '—' : String(v); };
     els.myBar.hidden = false;
     els.myBar.classList.toggle('no-team', !hasTeam);
-    els.myBar.classList.toggle('collapsed', !!state.myBarCollapsed);
     els.myBarTeam.textContent = data.teamName;
     els.myBarRank.textContent = dash(data.rank);
     els.myBarSolved.textContent = dash(data.solved);
     els.myBarPenalty.textContent = dash(data.penalty);
-    els.myBarRecord.hidden = !hasTeam;
-    els.myBarTodo.hidden = todoRecord;
-    if (todoRecord) {
+    els.myBarQoj.hidden = false;
+    els.myBarQoj.textContent = !hasTeam || qojLinked ? '提交到 QOJ' : '关联 QOJ';
+    els.myBarQoj.title = !hasTeam ? '先创建你的训练队伍，再提交到 QOJ' : (qojLinked ? '提交当前题目到 QOJ' : '先关联这场比赛的 QOJ 比赛');
+    // 记录提交只保留在“我的队伍”抽屉里。训练条只显示需要立即处理的任务，
+    // 避免和 QOJ 提交入口形成两个相同语义的按钮。
+    els.myBarTodo.hidden = todoRecord || !hasTeam;
+    if (todoRecord || !hasTeam) {
       els.myBarTodo.textContent = '';
       els.myBarTodo.dataset.kind = '';
     } else {
       els.myBarTodo.textContent = data.todo.label;
       els.myBarTodo.dataset.kind = data.todo.kind;
     }
-    els.myBarToggle.textContent = state.myBarCollapsed ? '展开' : '收起';
-    els.myBarToggle.setAttribute('aria-expanded', state.myBarCollapsed ? 'false' : 'true');
-    els.myBarToggle.setAttribute('aria-label', state.myBarCollapsed ? '展开我的训练条' : '收起我的训练条');
     var aria = hasTeam
       ? '我的队伍：' + data.teamName + '；名次 ' + dash(data.rank) + '；过题 ' + dash(data.solved) +
-        '；罚时 ' + dash(data.penalty) + '；' + (todoRecord ? '记录提交' : data.todo.label) + '；跳到我的行'
+        '；罚时 ' + dash(data.penalty) + '；提交到 QOJ；' + (todoRecord ? '无待处理任务' : data.todo.label) + '；跳到我的行'
       : '我的训练条：未设置我的队伍；设置我的队伍';
     els.myBarJump.setAttribute('aria-label', aria);
-  }
-
-  function toggleMyBar() {
-    state.myBarCollapsed = !state.myBarCollapsed;
-    renderMyBar();
   }
 
   function scrollToPendingJobs() {
@@ -1941,12 +2298,17 @@ function updateStatus() {
   function runMyBarAction(kind) {
     kind = kind || 'record';
     if (kind === 'setup') { openMyTeam(); return; }
+    if (kind === 'qoj') {
+      if (!state.myTeam) openTeamSetupForQoj();
+      else if (!qojContest().url) openDataModal('online', { returnToQoj: true });
+      else openQojModal('submit');
+      return;
+    }
     if (kind === 'record') {
       if (!state.myTeam) openMyTeam();
       else openRecordModal();
       return;
     }
-    if (kind === 'editorial') { openEditorial(); return; }
     if (kind === 'review' || kind === 'submitting' || kind === 'retry' || kind === 'judging') {
       openMyTeam();
       scrollToPendingJobs();
@@ -1961,13 +2323,22 @@ function updateStatus() {
       if (els.search) els.search.value = '';
       renderBoard(false);
     }
+    var index = state.visibleRows.findIndex(function (row) { return row.team.id === state.myTeamId; });
+    if (index < 0) { openMyTeam(); return; }
+    var wrap = $('#boardWrap');
+    var headerHeight = els.head ? els.head.getBoundingClientRect().height : 0;
+    var targetTop = Math.max(0, headerHeight + index * 44 - wrap.clientHeight / 2);
+    wrap.scrollTop = targetTop;
+    renderBoard(true);
     var rec = state.rowCache.get(state.myTeamId);
-    if (!rec || !rec.tr) { openMyTeam(); return; }
+    if (!rec || !rec.tr) return;
     try { rec.tr.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); }
-    catch (e) { /* ignore unsupported options */ }
+    catch (e) { /* ignore */ }
+    state.jumpTeamId = state.myTeamId;
     rec.tr.classList.add('jump-target');
     if (jumpHighlightTimer) clearTimeout(jumpHighlightTimer);
     jumpHighlightTimer = setTimeout(function () {
+      state.jumpTeamId = null;
       try { rec.tr.classList.remove('jump-target'); } catch (e) { /* row may be gone */ }
       jumpHighlightTimer = null;
     }, 1200);
@@ -2086,14 +2457,12 @@ function updateStatus() {
     $('#btnMyTeam').addEventListener('click', openMyTeam);
     $('#drawerClose').addEventListener('click', closeDrawer);
     $('#myBarJump').addEventListener('click', jumpToMyRow);
-    $('#myBarRecord').addEventListener('click', function () {
-      if (!state.myTeam) openMyTeam();
-      else openRecordModal();
-    });
+    $('#myBarQoj').addEventListener('click', function () { runMyBarAction('qoj'); });
     $('#myBarTodo').addEventListener('click', function () {
       runMyBarAction(this.dataset.kind || 'record');
     });
-    $('#myBarToggle').addEventListener('click', toggleMyBar);
+    $('#btnTeamCreateOnly').addEventListener('click', function () { createMyTeam(false); });
+    $('#btnTeamCreateContinue').addEventListener('click', function () { createMyTeam(true); });
     $('#recapToggle').addEventListener('click', toggleRecap);
     $('#resumeContinue').addEventListener('click', continueTraining);
     $('#resumeDiscard').addEventListener('click', function () {
@@ -2106,7 +2475,9 @@ function updateStatus() {
 
     $('#search').addEventListener('input', function () {
       state.search = this.value;
-      renderBoard(false);
+      $('#boardWrap').scrollTop = 0;
+      clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(function () { renderBoard(false); }, 80);
     });
     $('#officialOnly').addEventListener('change', function () {
       state.officialOnly = this.checked;
@@ -2119,6 +2490,15 @@ function updateStatus() {
       savePrefs();
     });
 
+    var boardWrap = $('#boardWrap');
+    boardWrap.addEventListener('scroll', function () {
+      if (state.scrollRenderRaf) return;
+      state.scrollRenderRaf = requestAnimationFrame(function () {
+        state.scrollRenderRaf = 0;
+        renderBoard(true);
+      });
+    }, { passive: true });
+
     // 时间轴拖动
     var tl = els.timeline;
     function fracFromEvent(e) {
@@ -2129,15 +2509,23 @@ function updateStatus() {
       if (!state.view) return;
       state.dragging = true;
       tl.setPointerCapture(e.pointerId);
-      seekFrac(fracFromEvent(e));
+      state.dragPreviewMs = fracFromEvent(e) * state.view.virtualDuration;
+      // 点击的第一帧立即反映目标时刻，完整榜单计算交给 Worker。
+      seekTo(state.dragPreviewMs, { preview: true });
     });
     tl.addEventListener('pointermove', function (e) {
       if (!state.dragging) return;
-      seekFrac(fracFromEvent(e));
+      scheduleDragPreview(fracFromEvent(e) * state.view.virtualDuration);
     });
     function endDrag() {
       if (!state.dragging) return;
       state.dragging = false;
+      if (state.dragPreviewRaf) {
+        cancelAnimationFrame(state.dragPreviewRaf);
+        state.dragPreviewRaf = 0;
+      }
+      if (state.dragPreviewMs != null) seekTo(state.dragPreviewMs);
+      state.dragPreviewMs = null;
       flushPrefs();
     }
     tl.addEventListener('pointerup', endDrag);
@@ -2152,10 +2540,8 @@ function updateStatus() {
 
     // 数据源弹窗
     $('#btnLoadOnline').addEventListener('click', function () { doLoadOnline(); });
-    $('#btnDataQojDetect') && $('#btnDataQojDetect').addEventListener('click', searchQojForContest);
     bindQojPicker();
     bindBoardPicker();
-    els.dataUrl.addEventListener('keydown', function (e) { if (e.key === 'Enter') doLoadOnline(); });
     $('#fileInput').addEventListener('change', function (e) { doLoadFiles(e.target.files); });
     $('#dropzone').addEventListener('click', function () { $('#fileInput').click(); });
     $('#dropzone').addEventListener('dragover', function (e) { e.preventDefault(); this.classList.add('dragover'); });
@@ -2166,7 +2552,10 @@ function updateStatus() {
       doLoadFiles(e.dataTransfer.files);
     });
     $$('#dataTabs button').forEach(function (b) {
-      b.addEventListener('click', function () { setDataTab(b.dataset.tab); });
+      b.addEventListener('click', function () {
+        setDataTab(b.dataset.tab);
+        if (b.dataset.tab === 'online') { loadBoardPicker(els.dataUrl.value.trim()); els.dataUrl.focus(); }
+      });
     });
 
     // 记录提交
@@ -2251,18 +2640,7 @@ function updateStatus() {
       if (verEl) {
         verEl.textContent = '版本 ' + (info.version || '—') + (info.build ? ' · 本地服务 ' + info.build : '');
       }
-      if (info.available && !state.qojStaleNotified) {
-        var feats = info.features || [];
-        if (feats.indexOf('editorial') < 0) {
-          state.qojStaleNotified = true;
-          $('#statusRight').textContent = '本地服务是旧版本 · 关掉窗口后重新打开';
-          toast('本地服务还是旧版本：请完全关闭应用窗口后重新打开；仍提示时重启电脑可清理旧后台服务。', 'err');
-        } else {
-          $('#statusRight').textContent = '';
-        }
-      } else if (!info.available) {
-        $('#statusRight').textContent = '';
-      }
+      if (!state.dataset) $('#statusRight').textContent = '';
       if (info.available) {
         setTimeout(reportWindowSize, 1500);
         // 有些情况下（窗口被遮挡/由外部 Win32 移动）resize 事件会被合并或延迟，定时兜底
@@ -2298,7 +2676,6 @@ function updateStatus() {
           if (qs.get('play') === '1') { state.playing = true; updatePlayButton(); }
           renderBoard(true);
           updateClock();
-          document.documentElement.dataset.ready = '1';
           var myId = qs.get('my');
           if (myId) {
             var picked = state.dataset.teams.find(function (t) { return t.id === myId; });
@@ -2324,13 +2701,6 @@ function updateStatus() {
 
     requestAnimationFrame(tick);
 
-    // 空状态直接引导
-    setTimeout(function () {
-      if (!state.dataset) {
-        var hint = $('#statusLeft');
-        hint.textContent = prefs.contestPath ? '上次的比赛：' + prefs.contestPath + '（点「数据源」重新加载）' : '未加载数据 · 点「数据源」加载一场比赛';
-      }
-    }, 60);
   }
 
   document.addEventListener('DOMContentLoaded', init);
@@ -2344,7 +2714,7 @@ function updateStatus() {
   var qojJobSeq = 0;
   var QOJ_PENDING_KEY = VPRecords.KEYS.pending;
   var qojLogLines = [];
-  var QOJ_STORE = 'xcpciovp.qoj.v1';
+  var QOJ_STORE = 'xcpciovp.qoj.v2';
 
   function qojLog(line) {
     var pre = $('#qojLog');
@@ -2532,19 +2902,8 @@ function updateStatus() {
     }
   }
 
-  function qojContestKey() {
-    if (!state.dataset) return '';
-    var c = state.dataset.contest || {};
-    var name = c.name || state.dataset.source || '本场';
-    var day = '';
-    if (c.startMs) {
-      try { day = ' · ' + new Date(c.startMs).toISOString().slice(0, 10); } catch (e) { /* ignore */ }
-    }
-    return name + day;
-  }
-
   function qojContest() {
-    var k = qojContestKey();
+    var k = state.qojKey || state.key;
     if (!k) return { url: '', problems: [], mapping: {} };
     if (!state.qoj.byContest) state.qoj.byContest = {};
     if (!state.qoj.byContest[k]) state.qoj.byContest[k] = {};
@@ -2556,104 +2915,172 @@ function updateStatus() {
 
   function saveQoj() {
     try {
-      localStorage.setItem(QOJ_STORE, JSON.stringify({ byContest: state.qoj.byContest || {} }));
+      var byContest = {};
+      var src = state.qoj.byContest || {};
+      Object.keys(src).forEach(function (k) {
+        var c = src[k] || {};
+        byContest[k] = {};
+        Object.keys(c).forEach(function (f) {
+          /* editorialLoading 只是内存里的请求状态；写进去后刷新页面会永远停在“查找题解…”。 */
+          if (f !== 'editorialLoading') byContest[k][f] = c[f];
+        });
+      });
+      localStorage.setItem(QOJ_STORE, JSON.stringify({ byContest: byContest }));
     } catch (e) { reportStorageError(e); }
   }
 
   /* ---------------- 题解 ---------------- */
 
   var editorialShown = null;
+  var editorialRequests = new WeakMap();
+  /* v2：只认中文那版会把“只有英文附件”的比赛缓存成 {none:true}；旧缓存见到就重查一次。 */
+  var EDITORIAL_CACHE_V = 2;
 
-  function qojServerStale() {
-    if (!QOJ.available) return false;
-    var f = (Data.serverInfo && Data.serverInfo.features) || [];
-    return f.indexOf('editorial') < 0;
+  function editorialCached(c) {
+    return !!(c && c.editorial && c.editorial.v === EDITORIAL_CACHE_V);
+  }
+
+  function editorialErrorText(msg) {
+    msg = String(msg || '');
+    if (/请先登录|请登录|login/i.test(msg)) {
+      return '暂时无法读取题解：QOJ 登录已过期，请到「提交到 QOJ」的「账号与映射」重新登录';
+    }
+    return '暂时无法读取题解：' + (msg || '请稍后重试');
+  }
+
+  /* 勾过「记住密码」才有 pass。题解查找发现登录过期时，先用它自动重登一次，登不上才提示。 */
+  var qojAutoLoginPromise = null;
+
+  function rememberedQojLogin() {
+    var cred = loadQojLogin();
+    return cred.user && cred.pass ? cred : null;
+  }
+
+  function isQojLoginError(msg) {
+    return /请先登录|请登录|login/i.test(String(msg || ''));
+  }
+
+  function autoQojLogin() {
+    var cred = rememberedQojLogin();
+    if (!cred) return Promise.resolve(false);
+    if (qojAutoLoginPromise) return qojAutoLoginPromise;
+    qojAutoLoginPromise = (async function () {
+      try {
+        qojLog('登录已过期，用记住的账号 ' + cred.user + ' 自动重新登录…');
+        var r = await QOJ.login(cred.user, cred.pass);
+        state.qoj.loggedIn = true;
+        state.qoj.user = (r && r.user) || cred.user;
+        state.qoj.hasSession = true;
+        state.qoj.verificationFailed = false;
+        saveQojLogin(state.qoj.user, cred.pass, cred.remember);
+        qojLog('自动重新登录成功');
+        renderQojAccount(); renderQojState();
+        if (state.drawerKind === 'my') renderMyTeamDrawer();
+        return true;
+      } catch (e) {
+        qojLog('自动重新登录失败：' + String((e && e.message) || e || '未知错误'));
+        return false;
+      } finally {
+        qojAutoLoginPromise = null;
+      }
+    })();
+    return qojAutoLoginPromise;
   }
 
   function ensureEditorial() {
     if (!state.dataset) return Promise.resolve(null);
     var c = qojContest();
     if (!c || !c.url) return Promise.resolve(null);
-    if (c.editorial) return Promise.resolve(c.editorial);
-    if (state.qoj.editorialPromise) return state.qoj.editorialPromise;
+    if (editorialCached(c)) return Promise.resolve(c.editorial);
+    if (c.editorial) delete c.editorial;
+    if (editorialRequests.has(c)) return editorialRequests.get(c);
     if (!QOJ.available) { toast('需要本地服务才能查找题解', 'err'); return Promise.resolve(null); }
-    if (qojServerStale()) {
-      qojLog('本地服务是旧版本（health 里没有 editorial）');
-      toast('本地服务还是旧版本：请完全关闭应用窗口后重新打开；仍提示时重启电脑可清理旧后台服务。', 'err');
-      return Promise.resolve(null);
-    }
     if (c.editorialErrAt && Date.now() - c.editorialErrAt < 60000) return Promise.resolve(null);
-    state.qoj.editorialLoading = true;
+    c.editorialLoading = true;
     qojLog('找题解：' + c.url);
-    state.qoj.editorialPromise = QOJ.editorial(c.url).then(function (r) {
-      c.editorial = r.pick ? { url: r.pick.href, text: r.pick.text } : { none: true };
-      qojLog(r.pick ? '题解：' + r.pick.text : '这场比赛没有题解附件');
-      saveQoj();
+    var sourceUrl = c.url;
+    var triedAutoLogin = false;
+    var lookup = function () {
+      return QOJ.editorial(c.url).then(function (r) {
+        if (c.url !== sourceUrl) return;
+        c.editorial = r.pick ? { url: r.pick.href, text: r.pick.text, v: EDITORIAL_CACHE_V } : { none: true, v: EDITORIAL_CACHE_V };
+        delete c.editorialError;
+        qojLog(r.pick ? '题解：' + r.pick.text : '这场比赛没有题解附件');
+        saveQoj();
+      });
+    };
+    var promise = lookup().catch(function (e) {
+      var msg = String((e && e.message) || e || '未知错误');
+      /* 要求登录 = QOJ 登录态过期：有记住的账号密码就先自动重登一次再重查，登不上才走下面的提示。 */
+      if (triedAutoLogin || c.url !== sourceUrl || !isQojLoginError(msg) || !rememberedQojLogin()) throw e;
+      triedAutoLogin = true;
+      qojLog('取题解失败（' + msg + '），尝试用记住的账号自动重新登录');
+      return autoQojLogin().then(function (ok) {
+        if (!ok) throw e;
+        if (c.url !== sourceUrl) return;
+        qojLog('自动重新登录成功，重新查找题解');
+        return lookup();
+      });
     }).catch(function (e) {
+      if (c.url !== sourceUrl) return;
       c.editorialErrAt = Date.now();
-      qojLog('取题解失败：' + e.message);
-      if (/unknown action|404/i.test(e.message)) {
-        toast('本地服务还是旧版本：请完全关闭应用窗口后重新打开；仍提示时重启电脑可清理旧后台服务。', 'err');
-      } else {
-        toast('查找题解失败：' + e.message, 'err');
-      }
+      c.editorialError = String((e && e.message) || e || '未知错误');
+      qojLog('取题解失败：' + c.editorialError);
+      toast(editorialErrorText(c.editorialError), 'err');
     }).then(function () {
-      state.qoj.editorialLoading = false;
-      state.qoj.editorialPromise = null;
-      updateEditorialBtn();
+      c.editorialLoading = false;
+      editorialRequests.delete(c);
+      if (qojContest() === c) updateEditorialBtn();
       return c.editorial || null;
     });
-    return state.qoj.editorialPromise;
+    editorialRequests.set(c, promise);
+    return promise;
   }
 
   function updateEditorialBtn() {
     var btn = $('#btnEditorial');
     if (!btn) return;
     var c = state.dataset ? qojContest() : null;
-    var none = !!(c && c.editorial && c.editorial.none);
-    var linked = !!(state.finished && c && c.url && !none);
-    if (linked && !c.editorial) ensureEditorial();
-    var url = linked && c.editorial && c.editorial.url ? c.editorial.url : '';
-    var sig = linked ? (url || (state.qoj.editorialLoading ? '@loading' : '@waiting')) : '';
+    btn.hidden = !state.finished;
+    if (!state.finished) { editorialShown = null; return; }
+    if (c && c.url && !editorialCached(c) && !c.editorialLoading) ensureEditorial();
+    var url = editorialCached(c) && c.editorial.url;
+    var editorialError = !!(c && c.editorialErrAt && !c.editorialLoading && !editorialCached(c));
+    var sig = url || (c && c.url ? (c.editorialLoading ? 'loading' : editorialError ? 'error' : 'contest') : 'link');
     if (sig === editorialShown) return;
     editorialShown = sig;
-    btn.hidden = !linked;
-    if (!linked) { btn.removeAttribute('title'); renderMyBar(); return; }
-    if (url) {
-      btn.textContent = '查看题解';
-      btn.title = '在默认浏览器打开：' + (c.editorial.text || '比赛题解');
-      btn.removeAttribute('disabled');
-    } else if (state.qoj.editorialLoading) {
-      btn.textContent = '正在查找题解…';
-      btn.title = '正在 QOJ 比赛页里查找题解附件';
-      btn.setAttribute('disabled', 'disabled');
-    } else {
-      btn.textContent = '查看题解';
-      btn.title = '还没找到题解；点一下重试';
-      btn.removeAttribute('disabled');
-    }
+    btn.textContent = sig === 'link' ? '关联 QOJ 看题解' : sig === 'loading' ? '查找中…' : sig === 'contest' ? '打开 QOJ 比赛页' : sig === 'error' ? '查找题解' : '打开题解';
+    btn.title = url ? (c.editorial.text ? '在默认浏览器打开：' + c.editorial.text : '打开本场题解')
+      : sig === 'link' ? '先选择本场的 QOJ 比赛'
+      : sig === 'error' ? ('上次查找失败：' + (c.editorialError || '点击重试'))
+      : sig === 'loading' ? '正在 QOJ 比赛页查找题解附件'
+      : '未找到题解附件时打开比赛页';
     renderMyBar();
   }
 
   async function openEditorial(e) {
     if (e) e.preventDefault();
     var c = state.dataset ? qojContest() : null;
-    if (!c || !c.url) { toast('这场比赛还没有关联 QOJ 比赛', 'err'); return; }
-    if (!c.editorial || !c.editorial.url) {
+    if (!c || !c.url) { openDataModal('online'); return; }
+    if (!QOJ.available) { toast('需要本地服务才能打开浏览器', 'err'); return; }
+    var sourceUrl = c.url;
+    if (!editorialCached(c) || (!c.editorial.url && !c.editorial.none)) {
       c.editorialErrAt = 0;
-      await ensureEditorial();
+      var pending = ensureEditorial();
+      updateEditorialBtn();   /* 立刻切到「查找中…」，别停在「查找题解」 */
+      await pending;
     }
-    if (!c.editorial || !c.editorial.url) {
-      toast(c.editorial && c.editorial.none ? '这场比赛在 QOJ 上没有题解附件' : '还没有拿到题解链接', 'err');
+    if (c !== qojContest() || sourceUrl !== c.url || !state.finished) return;
+    if (!editorialCached(c) || c.editorial.error) {
+      toast(editorialErrorText(c.editorialError), 'err');
       return;
     }
-    if (!QOJ.available) { toast('需要本地服务才能打开浏览器', 'err'); return; }
+    var url = c.editorial.url || sourceUrl;
     try {
-      var res = await fetch('/api/open?url=' + encodeURIComponent(c.editorial.url));
-      var j = null;
-      try { j = await res.json(); } catch (err) { j = null; }
-      if (!res.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('HTTP ' + res.status));
-      toast('已在默认浏览器打开题解', 'ok');
+      var res = await fetch('/api/open?url=' + encodeURIComponent(url));
+      var j = await res.json();
+      if (!res.ok || !j.ok) throw new Error(j.error || ('HTTP ' + res.status));
+      toast(url === sourceUrl ? '未找到题解附件，已打开 QOJ 比赛页' : '已打开本场题解', 'ok');
     } catch (err) {
       toast('打开失败：' + err.message, 'err');
     }
@@ -2663,10 +3090,23 @@ function updateStatus() {
     try {
       var q = JSON.parse(localStorage.getItem(QOJ_STORE) || '{}');
       state.qoj.byContest = q.byContest || {};
+      /* 旧版本把 editorialLoading 也写进了缓存；读回来时清掉，不然会一直停在“查找题解…”。 */
+      Object.keys(state.qoj.byContest).forEach(function (k) {
+        var c = state.qoj.byContest[k];
+        if (c && typeof c === 'object') delete c.editorialLoading;
+      });
     } catch (e) { state.qoj.byContest = {}; }
   }
 
   function bindQoj() {
+    $('#btnQojRetry').addEventListener('click', async function () {
+      var c = qojContest();
+      if (!state.qoj.loggedIn && !await ensureQojSession(false)) {
+        $('#qojTabs [data-tab="account"]').click();
+        return;
+      }
+      if (c === qojContest() && c.url) loadQojProblems(c.url);
+    });
     $('#btnQojSubmit') && $('#btnQojSubmit').addEventListener('click', doQojSubmit);
     $('#qojTabs') && $$('#qojTabs button').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -2692,12 +3132,11 @@ function updateStatus() {
   function openQojModal(tab) {
     if (!state.dataset) { toast('先加载一场比赛', 'err'); return; }
     openModal('#qojOverlay');
-    if (tab) {
-      $$('#qojTabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.tab === tab); });
-      $$('.modal-qoj .tab-panel').forEach(function (p) { p.hidden = p.dataset.panel !== tab; });
-    }
+    tab = tab || 'submit';
+    $$('#qojTabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.tab === tab); });
+    $$('.modal-qoj .tab-panel').forEach(function (p) { p.hidden = p.dataset.panel !== tab; });
     fillQojModal();
-    refreshQojStatus().then(maybeAdoptFromWindow);
+    refreshQojStatus();
   }
 
   function fillQojModal() {
@@ -2710,17 +3149,24 @@ function updateStatus() {
   }
 
   function renderQojContest() {
+    updateStatus();
+    renderMyBar();
+    updateEditorialBtn();
     var c = qojContest();
     var st = $('#qojContestStatus');
     var total = state.view ? state.view.problems.length : 0;
     var mapped = Object.keys(c.mapping || {}).length;
+    var fetching = !!c.url && pendingProblems.get(c) === c.url;
+    $('#btnQojRetry').hidden = !c.url || mapped > 0 || fetching;
+    $('#btnQojRetry').textContent = state.qoj.loggedIn ? '重试读题' : '登录并读题';
     if (st) {
       if (!c.url) {
-        st.textContent = '这场比赛还没有关联 QOJ 比赛：在「数据源」里填这一场的链接，或在 QOJ 窗口打开比赛页后点「设置比赛」';
+        st.textContent = '尚未关联 QOJ，点“设置比赛”选择对应场次。';
         st.className = 'qoj-contest-status';
       } else {
-        st.textContent = '已关联 ' + c.url.replace(/^https?:\/\//, '') + '，已映射 ' + mapped + '/' + total + ' 题';
-        st.className = 'qoj-contest-status ok';
+        st.textContent = '已关联 ' + c.url.replace(/^https?:\/\//, '') + (fetching ? '，正在读取题目…' : '，已映射 ' + mapped + '/' + total + ' 题');
+        if (!mapped && !fetching && !state.qoj.loggedIn) st.textContent = '已关联 QOJ #' + qojId(c.url) + '，登录后读取题目';
+        st.className = 'qoj-contest-status' + (mapped ? ' ok' : '');
       }
     }
     fillQojProblems();
@@ -2805,6 +3251,7 @@ function updateStatus() {
         this.disabled = true; this.textContent = '正在验证…';
         var ok = await ensureQojSession(true);
         if (!ok) { this.disabled = false; this.textContent = '重新验证'; }
+        else afterQojLogin();
       });
       $('#qojRemember').addEventListener('change', function () {
         var u = $('#qojUser') ? $('#qojUser').value : '';
@@ -2826,15 +3273,24 @@ function updateStatus() {
           saveQojLogin(state.qoj.user, remember ? p : '', remember);
           qojLog('登录成功');
           renderQojAccount(); renderQojState();
+          afterQojLogin();
           scheduleQojJobs(0);
-          maybeAdoptFromWindow();
         } catch (e) {
           qojLog('登录失败：' + e.message);
           toast('QOJ 登录失败：' + e.message, 'err');
         }
-        $('#qojPass').value = '';
+        if ($('#qojPass')) $('#qojPass').value = '';
       });
     }
+  }
+
+  function afterQojLogin() {
+    if (!state.dataset) return;
+    var c = qojContest();
+    c.editorialErrAt = 0;   /* 登录后立刻重查刚才因未登录失败的题解 */
+    if (c.url && !Object.keys(c.mapping || {}).length) loadQojProblems(c.url);
+    if (!$('#qojOverlay').hidden) $('#qojTabs [data-tab="submit"]').click();
+    updateEditorialBtn();
   }
 
   function renderQojMapping() {
@@ -2887,7 +3343,11 @@ function updateStatus() {
         var cur = loadQojLogin();
         if (cur.user !== state.qoj.user) saveQojLogin(state.qoj.user, cur.pass, cur.remember);
       }
-      renderQojAccount();
+      if (!$('#qojOverlay').hidden && state.qoj.loggedIn) {
+        var c = qojContest();
+        if (c.url && !Object.keys(c.mapping || {}).length) loadQojProblems(c.url);
+      }
+      if (!$('#qojAccount').contains(document.activeElement)) renderQojAccount();
       renderQojState();
       if (state.drawerKind === 'my') renderMyTeamDrawer();
     } catch (e) { /* ignore */ }
@@ -2942,298 +3402,375 @@ function updateStatus() {
     return qojResumePromise;
   }
 
-  function contestUrlFromPage(url) {
-    var m = /qoj\.ac\/contest\/(\d+)/.exec(String(url || ''));
-    return m ? 'https://qoj.ac/contest/' + m[1] : '';
-  }
-
-  async function maybeAdoptFromWindow() {
-    var c = qojContest();
-    if (c.url || !state.qoj.loggedIn) return;
-    var url = contestUrlFromPage(state.qoj.pageUrl);
-    if (!url) return;
-    qojLog('从 QOJ 窗口识别到比赛：' + url);
-    await adoptQojContest(url);
-  }
-
-  function qojDateOf(ms) {
-    var n = Number(ms) || 0;
-    if (!(n > 0)) return '';
-    var d = new Date(n);
-    if (isNaN(d.getTime())) return '';
-    var m = d.getMonth() + 1, day = d.getDate();
-    return d.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day);
-  }
-
-  /* 用榜单的「赛站标识」去 QOJ 搜索这场比赛：
-     榜单路径最后一段通常是拼音或英文（icpc/50th/nanjing → nanjing），
-     而 QOJ 的比赛名是英文（Grand Prix of Nanjing），拿这个词去搜命中率最高；
-     路径不是这种形式时退回用比赛名里的英文词，再不行才按开赛日期圈。 */
-  function qojQueryForContest() {
-    var raw = String(state.contestInput || '').trim();
-    if (!raw) {
-      var input = $('#dataUrl');
-      raw = input ? String(input.value || '').trim() : '';
-    }
-    var seg = '';
-    if (raw && !/^[a-z]:\\/i.test(raw)) {
-      var path = raw;
-      if (/^https?:\/\//.test(raw)) {
-        try { path = new URL(raw).pathname; } catch (e) { path = ''; }
-      }
-      var parts = path.replace(/[?#].*$/, '').split('/').filter(Boolean);
-      var last = parts.length ? parts[parts.length - 1] : '';
-      if (/^[A-Za-z0-9][A-Za-z0-9._-]{2,}$/.test(last) && !/\.json$/i.test(last)) seg = last.replace(/\.[a-z]+$/i, '');
-    }
-    if (seg) return seg;
-    var name = (state.dataset && state.dataset.contest && state.dataset.contest.name) || '';
-    var latin = (name.match(/[A-Za-z][A-Za-z0-9-]{2,}/g) || []).join(' ');
-    return latin;
-  }
-
-  async function searchQojForContest() {
-    if (!state.qoj.available) { toast('需要本地服务，请从 VPBoardBetter.exe 打开', 'err'); return; }
-    var q = qojQueryForContest();
-    var startMs = state.dataset && state.dataset.contest && state.dataset.contest.startMs;
-    var date = startMs ? qojDateOf(startMs) : '';
-    var box = $('#qojPicker');
-    if (box) box.hidden = false;
-    var s = $('#qojPickerSearch');
-    if (s) { s.value = q; s.focus(); }
-    if (q) {
-      qojPicker.date = '';
-      loadQojPicker(q);
-      return;
-    }
-    qojPicker.date = date || '';
-    loadQojPicker('');
-    if (!date) toast('在下面的搜索框里输入比赛名或编号，或者先选好榜单再点这里');
-  }
-
-  /* 从 QOJ 比赛列表里挑一场 */
-  var qojPicker = { loading: false, timer: 0, lastQuery: '', items: [], date: '' };
-
-  function bindQojPicker() {
-    var btn = $('#btnDataQojPick');
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      var box = $('#qojPicker');
-      if (!box) return;
-      box.hidden = !box.hidden;
-      if (!box.hidden) {
-        var s = $('#qojPickerSearch');
-        if (s) { s.focus(); s.select(); }
-        qojPicker.date = '';
-        loadQojPicker('');
-      }
-    });
-    var close = $('#btnQojPickerClose');
-    if (close) close.addEventListener('click', function () { $('#qojPicker').hidden = true; });
-    var search = $('#qojPickerSearch');
-    if (search) {
-      search.addEventListener('input', function () {
-        clearTimeout(qojPicker.timer);
-        var q = search.value.trim();
-        qojPicker.date = '';
-        qojPicker.timer = setTimeout(function () { loadQojPicker(q); }, 260);
-      });
-      search.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { clearTimeout(qojPicker.timer); loadQojPicker(search.value.trim()); }
-        if (e.key === 'Escape') { $('#qojPicker').hidden = true; }
-      });
-    }
-  }
-
-  function qojPickerTip(text, isErr) {
-    var tip = $('#qojPickerTip');
-    if (!tip) return;
-    tip.textContent = text;
-    tip.className = 'qoj-picker-tip' + (isErr ? ' err' : '');
-  }
-
-  async function loadQojPicker(q) {
-    var list = $('#qojPickerList');
-    if (!list) return;
-    if (!state.qoj.available) {
-      list.innerHTML = '';
-      qojPickerTip('需要本地服务才能读取 QOJ 比赛列表', true);
-      return;
-    }
-    var date = q ? '' : (qojPicker.date || '');
-    var key = (q || '') + '|' + date;
-    if (qojPicker.loading && key === qojPicker.lastQuery) return;
-    qojPicker.loading = true;
-    qojPicker.lastQuery = key;
-    qojPickerTip(date ? '按开赛日期 ' + date + ' 查找 …' : (q ? '搜索中 …' : '读取 QOJ 比赛列表 …'));
-    try {
-      var r = await QOJ.contests(q, 40, date);
-      if (key !== qojPicker.lastQuery) return;
-      qojPicker.items = r.items || [];
-      if (!qojPicker.items.length && q && state.dataset) {
-        var d = qojDateOf(state.dataset.contest && state.dataset.contest.startMs);
-        if (d) {
-          qojPicker.date = d;
-          qojPickerTip('按「' + q + '」没找到，改成按开赛日期 ' + d + ' 查找 …');
-          qojPicker.loading = false;
-          return loadQojPicker('');
-        }
-      }
-      list.innerHTML = qojPicker.items.length
-        ? qojPicker.items.map(function (c) {
-          return '<button class="qoj-picker-item" data-url="https://qoj.ac/contest/' + esc(c.id) + '">' +
-            '<span class="qpi-id">#' + esc(c.id) + '</span>' +
-            '<span class="qpi-title">' + esc(c.title) + '</span>' +
-            (c.start ? '<span class="qpi-start">' + esc(c.start) + '</span>' : '') +
-            '</button>';
-        }).join('')
-        : '<div class="qoj-picker-tip">没有匹配的比赛，换个关键词试试</div>';
-      $$('.qoj-picker-item', list).forEach(function (b) {
-        b.addEventListener('click', function () {
-          var dq = $('#dataQoj');
-          if (dq) dq.value = b.dataset.url;
-          syncDataQojSummary();
-          $('#qojPicker').hidden = true;
-          toast('已选 QOJ 比赛 ' + b.dataset.url.replace(/^https?:\/\/qoj\.ac\/contest\//, '#'), 'ok');
-        });
-      });
-      qojPickerTip(date
-        ? '开赛日期在 ' + date + ' 前后 2 天的比赛共 ' + (r.matched != null ? r.matched : qojPicker.items.length) + ' 场；也可以直接输入关键词按名字搜。'
-        : (q
-          ? '匹配 ' + (r.matched != null ? r.matched : qojPicker.items.length) + ' 场，显示前 ' + qojPicker.items.length + ' 场。'
-          : '共 ' + (r.total || 0) + ' 场，显示最近 ' + qojPicker.items.length + ' 场；输入关键词可以缩小范围。'));
-    } catch (e) {
-      list.innerHTML = '';
-      qojPickerTip('读取失败：' + e.message, true);
-    } finally {
-      qojPicker.loading = false;
-    }
-  }
-
-  /* 从 XCPCIO 榜单列表里挑一场 */
-  var boardPicker = { loading: false, timer: 0, lastQuery: '', items: [], total: 0 };
-
-  function bindBoardPicker() {
-    var btn = $('#btnDataBoardPick');
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      var box = $('#boardPicker');
-      if (!box) return;
-      box.hidden = !box.hidden;
-      if (!box.hidden) {
-        var s = $('#boardPickerSearch');
-        if (s) { s.focus(); s.select(); }
-        loadBoardPicker('');
-      }
-    });
-    var close = $('#btnBoardPickerClose');
-    if (close) close.addEventListener('click', function () { $('#boardPicker').hidden = true; });
-    var search = $('#boardPickerSearch');
-    if (search) {
-      search.addEventListener('input', function () {
-        clearTimeout(boardPicker.timer);
-        var q = search.value.trim();
-        boardPicker.timer = setTimeout(function () { loadBoardPicker(q); }, 260);
-      });
-      search.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { clearTimeout(boardPicker.timer); loadBoardPicker(search.value.trim()); }
-        if (e.key === 'Escape') { $('#boardPicker').hidden = true; }
-      });
-    }
-  }
-
-  function boardPickerTip(text, isErr) {
-    var tip = $('#boardPickerTip');
-    if (!tip) return;
-    tip.textContent = text;
-    tip.className = 'qoj-picker-tip' + (isErr ? ' err' : '');
-  }
-
-  async function loadBoardPicker(q) {
-    var list = $('#boardPickerList');
-    if (!list) return;
-    boardPicker.lastQuery = q;
-    boardPickerTip(q ? '搜索中 …' : '读取榜单列表（第一次要几秒）…');
-    var ac = new AbortController();
-    var timer = setTimeout(function () { ac.abort(); }, 150000);
-    try {
-      var res = await fetch('/api/boards?q=' + encodeURIComponent(q) + '&limit=40', { signal: ac.signal });
-      var r = await res.json();
-      if (!r || !r.ok) throw new Error((r && r.error) || ('HTTP ' + res.status));
-      if (q !== boardPicker.lastQuery) return;
-      boardPicker.items = r.items || [];
-      boardPicker.total = r.total || 0;
-      list.innerHTML = boardPicker.items.length
-        ? boardPicker.items.map(function (b) {
-          return '<button class="qoj-picker-item" title="' + esc(b.n || b.p) + '" data-path="' + esc(b.p) + '" data-name="' + esc(b.n || '') + '" data-date="' + esc(b.t || '') + '">' +
-            '<span class="qpi-id">' + esc(b.t || '----') + '</span>' +
-            '<span class="qpi-title">' + esc(b.n || b.p) + '</span>' +
-            '<span class="qpi-start">' + esc(b.p) + '</span>' +
-            '</button>';
-        }).join('')
-        : '<div class="qoj-picker-tip">没有匹配的榜单，换个关键词试试</div>';
-      $$('.qoj-picker-item', list).forEach(function (el) {
-        el.addEventListener('click', function () { pickBoard(el.dataset.path, el.dataset.name, el.dataset.date); });
-      });
-      boardPickerTip(q
-        ? '匹配 ' + (r.matched != null ? r.matched : boardPicker.items.length) + ' 场，显示前 ' + boardPicker.items.length + ' 场。'
-        : '共 ' + r.total + ' 场，显示最近 ' + boardPicker.items.length + ' 场；输入关键词可以缩小范围。');
-    } catch (e) {
-      list.innerHTML = '';
-      boardPickerTip(/abort/i.test(e.name || e.message || '')
-        ? '读取超时，请稍后再试'
-        : '读取失败：' + (e.message || e), true);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  function pickBoard(path, name, date) {
-    if (!path) return;
-    els.dataUrl.value = path;
-    var dq = $('#dataQoj');
-    if (dq) {
-      var key = name ? name + (date ? ' · ' + date : '') : '';
-      var saved = key && state.qoj.byContest ? state.qoj.byContest[key] : null;
-      var url = saved && saved.url ? saved.url : '';
-      if (url || dq.value === (dq.dataset.prefill || '')) {
-        dq.value = url;
-        dq.dataset.prefill = url;
-        dq.dataset.forKey = key;
-      }
-      $('#boardPicker').hidden = true;
-      if (url) toast('已选「' + name + '」，并带上它之前关联的 QOJ 比赛', 'ok');
-      else toast('已选「' + (name || path) + '」', 'ok');
-    } else {
-      $('#boardPicker').hidden = true;
-    }
-    syncDataQojSummary();
-  }
+  /* 比赛与 QOJ 各有一个搜索框。选择属于当前待加载的比赛，不能随旧请求串场。 */
+  var boardPicker = { request: 0, timer: 0, active: -1, items: [], cache: new Map() };
+  var qojPicker = { request: 0, timer: 0, active: -1, items: [], view: 'search' };
 
   function qojUrlOf(raw) {
-    var url = String(raw || '').trim();
-    if (!url) return '';
-    if (!/^https?:\/\//.test(url)) {
-      var id = url.replace(/\D/g, '');
-      if (!id) return '';
-      url = 'https://qoj.ac/contest/' + id;
+    if (!raw) return '';
+    if (typeof raw === 'object') {
+      return qojUrlOf(raw.id + (raw.version ? '?v=' + raw.version : ''));
     }
-    return url;
+    var m = /^(?:(?:https?:\/\/)?qoj\.ac\/contest\/|#?)(\d+)\/?(?:\?([^#]*))?(?:#.*)?$/i.exec(String(raw).trim());
+    if (!m) return '';
+    var v = new URLSearchParams(m[2] || '').get('v');
+    return 'https://qoj.ac/contest/' + m[1] + (v && /^\d+$/.test(v) ? '?v=' + v : '');
   }
 
-  async function adoptQojContest(raw) {
-    var url = qojUrlOf(raw);
-    if (!url) { toast('先粘贴 QOJ 比赛链接（形如 https://qoj.ac/contest/1234）', 'err'); return; }
-    var c = qojContest();
-    c.url = url;
-    saveQoj();
-    renderQojContest();
-    await loadQojProblems(url);
+  function qojId(url) {
+    return String(url || '').split('/').pop().split('?')[0];
   }
 
+  function bindList(input, list, picker, choose, submit) {
+    list.addEventListener('click', function (e) {
+      var row = e.target.closest('.qoj-picker-item');
+      if (row && list.contains(row)) choose(picker.items[Number(row.dataset.index)]);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (picker.active >= 0 && picker.items[picker.active]) choose(picker.items[picker.active]);
+        else submit();
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      var n = picker.items.length;
+      if (!n) return;
+      var rows = list.querySelectorAll('.qoj-picker-item');
+      if (picker.active >= 0 && rows[picker.active]) rows[picker.active].classList.remove('active');
+      picker.active = e.key === 'ArrowDown' ? (picker.active + 1) % n : (picker.active <= 0 ? n : picker.active) - 1;
+      var row = rows[picker.active];
+      row.classList.add('active');
+      row.scrollIntoView({ block: 'nearest' });
+      input.setAttribute('aria-activedescendant', row.id);
+    });
+  }
+
+  function optionRow(prefix, index, selected, title, id, detail, tag) {
+    return '<button type="button" role="option" tabindex="-1" id="' + prefix + index +
+      '" aria-selected="' + selected + '" class="qoj-picker-item" data-index="' + index + '">' +
+      '<span class="qpi-info"><span class="qpi-id">' + esc(id) + '</span>' +
+      (detail ? '<span class="qpi-detail">' + esc(detail) + '</span>' : '') +
+      (tag ? '<span class="qpi-match">' + esc(tag) + '</span>' : '') +
+      (selected ? '<b class="qpi-check">✓ 已选</b>' : '') + '</span>' +
+      '<span class="qpi-title">' + esc(title) + '</span></button>';
+  }
+
+  function qojOptionId(c) {
+    return '#' + c.id + (c.version ? ' · v=' + c.version : '');
+  }
+
+  function showMatch(text, kind) {
+    var meta = state.pendingBoardMeta;
+    var status = $('#dataQojState');
+    status.textContent = text;
+    status.className = kind || '';
+    $('#dataQojSummary').textContent = meta && meta.url ? '#' + qojId(meta.url) : '可选';
+    $('#btnDataQojClear').hidden = !meta || (!meta.url && kind !== 'loading');
+    $('#btnDataQojDetect').hidden = !meta || (!meta.manual && !$('#dataQoj').value && kind !== 'err');
+  }
+
+  function resetMatch() {
+    ++qojPicker.request;
+    clearTimeout(qojPicker.timer);
+    var search = $('#dataQoj');
+    search.value = '';
+    search.disabled = !state.pendingBoardMeta;
+    renderMatches([]);
+    showMatch('选好比赛后，这里会显示推荐场次');
+    setPickerBusy(false);
+  }
+
+  function renderMatches(items) {
+    var meta = state.pendingBoardMeta;
+    var list = $('#qojPickerList');
+    qojPicker.active = -1;
+    $('#dataQoj').removeAttribute('aria-activedescendant');
+    qojPicker.items = items;
+    qojPicker.view = 'search';
+    list.innerHTML = items.map(function (c, i) {
+      return optionRow('match-', i, !!meta && meta.url === qojUrlOf(c), c.title, qojOptionId(c),
+        String(c.start || '').slice(0, 10), '');
+    }).join('');
+  }
+
+  function renderRecommendation(meta) {
+    var list = $('#qojPickerList');
+    qojPicker.active = -1;
+    $('#dataQoj').removeAttribute('aria-activedescendant');
+    var items = [], html = [];
+    var known = (meta.best ? [meta.best] : []).concat(meta.fallbacks || []);
+    if (meta.manual && meta.url && !known.some(function (c) { return qojUrlOf(c) === meta.url; })) {
+      var extra = { id: qojId(meta.url), version: new URL(meta.url).searchParams.get('v') || '',
+        title: meta.selectedTitle || '已关联的比赛' };
+      items.push(extra);
+      html.push(optionRow('match-', 0, true, extra.title, qojOptionId(extra), '', ''));
+    }
+    if (meta.best) {
+      var c = meta.best, bi = items.length;
+      items.push(c);
+      html.push(optionRow('match-', bi, meta.url === qojUrlOf(c), c.title, qojOptionId(c),
+        String(c.start || '').slice(0, 10), '推荐'));
+    }
+    if (meta.fallbacks && meta.fallbacks.length) {
+      html.push('<div class="qoj-picker-group" role="presentation">模糊结果（需人工确认）</div>');
+      meta.fallbacks.forEach(function (c) {
+        var i = items.length;
+        items.push(c);
+        html.push(optionRow('match-', i, meta.url === qojUrlOf(c), c.title, qojOptionId(c),
+          String(c.start || '').slice(0, 10), ''));
+      });
+    }
+    qojPicker.items = items;
+    qojPicker.view = 'recommend';
+    list.innerHTML = html.join('');
+  }
+
+  async function pickerRequest(url) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 12000);
+    try {
+      var res = await fetch(url, { signal: ctrl.signal });
+      var data = await res.json();
+      if (!res.ok || !data.ok) throw new Error('目录暂不可用');
+      return data;
+    } finally { clearTimeout(timer); }
+  }
+
+  function findQoj(meta) {
+    return pickerRequest('/api/qoj/resolve?' + new URLSearchParams({
+      name: meta.name || '', en: meta.en || '', path: meta.path, start: String(meta.start || ''), limit: '5'
+    }));
+  }
+
+  function displaySelection(meta) {
+    renderRecommendation(meta);
+    if (meta.manual) showMatch(meta.url ? '已手动选择 #' + qojId(meta.url) : '本场不关联 QOJ', meta.url ? 'ok' : '');
+    else if (meta.matchStatus === 'matched' && meta.best) showMatch('已自动选择推荐场次', 'ok');
+    else if (meta.matchStatus === 'ambiguous') showMatch('找到多个符合条件的场次，请从模糊结果中确认', 'warn');
+    else if (meta.matchStatus === 'weak') showMatch('没有可靠匹配，可从模糊结果中手动确认', 'warn');
+    else showMatch('没找到对应场次，可以手动搜索或直接加载榜单。', 'warn');
+  }
+
+  function recommend(meta) {
+    var request = ++qojPicker.request;
+    meta.matchId = request;
+    clearTimeout(qojPicker.timer);
+    $('#dataQoj').value = '';
+    renderMatches([]);
+    showMatch('正在匹配 QOJ…', 'loading');
+    meta.best = null;
+    meta.fallbacks = [];
+    meta.matchStatus = '';
+    meta.match = findQoj(meta).then(function (r) {
+      if (meta.matchId !== request) return;
+      meta.matchStatus = r.status || 'none';
+      meta.best = r.best || null;
+      meta.fallbacks = Array.isArray(r.fallbacks) ? r.fallbacks : [];
+      if (!meta.manual) meta.url = meta.matchStatus === 'matched' && meta.best ? qojUrlOf(meta.best) : '';
+      if (state.pendingBoardMeta !== meta) return;
+      if (request === qojPicker.request) displaySelection(meta);
+      else if (!meta.manual) $('#dataQojSummary').textContent = meta.url ? '#' + qojId(meta.url) : '可选';
+    }).catch(function () {
+      if (request === qojPicker.request && state.pendingBoardMeta === meta)
+        showMatch('QOJ 暂不可用，可粘贴编号或直接加载榜单。', 'err');
+    });
+  }
+
+  function chooseMatch(c) {
+    var meta = state.pendingBoardMeta;
+    if (!meta) return;
+    clearTimeout(qojPicker.timer);
+    ++qojPicker.request;
+    meta.manual = true;
+    meta.url = c ? qojUrlOf(c) : '';
+    meta.selectedTitle = c && c.title;
+    if (qojPicker.view === 'recommend') renderRecommendation(meta);
+    else renderMatches(qojPicker.items);
+    showMatch(c ? '已手动选择 #' + c.id : '本场不关联 QOJ', c ? 'ok' : '');
+  }
+
+  async function searchMatches(query, request) {
+    var meta = state.pendingBoardMeta;
+    if (!meta || request !== qojPicker.request) return;
+    if (!query) {
+      if (meta.matchStatus) displaySelection(meta);
+      else recommend(meta);
+      return;
+    }
+    var url = qojUrlOf(query);
+    var id = qojId(url);
+    if (id && /^#?\d+$/.test(query) && !meta.matchStatus && meta.match) {
+      await meta.match;
+      if (request !== qojPicker.request || state.pendingBoardMeta !== meta) return;
+    }
+    if (id) {
+      meta.manual = true;
+      meta.selectedTitle = '';
+      var byNumber = /^#?\d+$/.test(query);
+      var same = (meta.fallbacks || []).find(function (c) { return c.id === id; }) ||
+        (meta.best && meta.best.id === id ? meta.best : null);
+      meta.url = byNumber && same ? qojUrlOf(same) : url;
+      showMatch('已选择 #' + id + '，正在查找比赛名称…', 'loading');
+    } else showMatch('正在搜索…', 'loading');
+    try {
+      var data = await pickerRequest('/api/qoj/contests?q=' + encodeURIComponent(id || query) + '&limit=20');
+      if (request !== qojPicker.request || state.pendingBoardMeta !== meta) return;
+      var items = data.items;
+      var selected;
+      if (id) {
+        selected = items.find(function (c) { return qojUrlOf(c) === meta.url; });
+        meta.selectedTitle = selected && selected.title;
+      }
+      renderMatches(items);
+      if (id) showMatch(selected ? '已手动选择 #' + id : '目录中未找到该版本，请核对链接', selected ? 'ok' : 'warn');
+      else showMatch(items.length ? '请选择一场比赛' : '没有结果，换个关键词试试');
+    } catch (e) {
+      if (request === qojPicker.request) showMatch(id ? '已填入 #' + id + '，暂时无法核对名称' : '搜索失败，请重试', 'err');
+    }
+  }
+
+  function bindQojPicker() {
+    var search = $('#dataQoj');
+    search.addEventListener('input', function () {
+      clearTimeout(qojPicker.timer);
+      var request = ++qojPicker.request;
+      var query = search.value.trim();
+      var meta = state.pendingBoardMeta;
+      if (query && !qojUrlOf(query) && meta) {
+        showMatch('正在搜索…', 'loading');
+      }
+      renderMatches([]);
+      if (qojUrlOf(query) || !query) searchMatches(query, request);
+      else qojPicker.timer = setTimeout(function () { searchMatches(query, request); }, 160);
+    });
+    bindList(search, $('#qojPickerList'), qojPicker, chooseMatch, function () {
+      if (qojPicker.items.length) chooseMatch(qojPicker.items.find(function (c) { return qojUrlOf(c) === state.pendingBoardMeta.url; }) || qojPicker.items[0]);
+      else searchMatches(search.value.trim(), ++qojPicker.request);
+    });
+    $('#btnDataQojClear').addEventListener('click', function () { chooseMatch(null); });
+    $('#btnDataQojDetect').addEventListener('click', function () {
+      var meta = state.pendingBoardMeta;
+      if (!meta) return;
+      meta.manual = false;
+      meta.url = '';
+      recommend(meta);
+    });
+  }
+
+  function boardLabel(item) {
+    return (item.n || item.p).replace(/^「[^」]*杯」\s*/, '')
+      .replace(/ICPC\s*国际大学生程序设计竞赛/, 'ICPC ')
+      .replace(/CCPC\s*中国大学生程序设计竞赛/, 'CCPC ')
+      .replace(/\s*-\s*(正式赛|热身赛)$/, ' · $1');
+  }
+
+  function renderBoards(items) {
+    var list = $('#boardPickerList');
+    boardPicker.items = items;
+    boardPicker.active = -1;
+    els.dataUrl.removeAttribute('aria-activedescendant');
+    list.innerHTML = items.map(function (b, i) {
+      return optionRow('board-', i, !!state.pendingBoardMeta && state.pendingBoardMeta.path === b.p,
+        boardLabel(b), b.t || '', b.p, b.recent ? '最近' : '');
+    }).join('');
+  }
+
+  function chooseBoard(item) {
+    if (!item) return;
+    var current = !!state.dataset && item.p === (Data.boardPath(state.contestInput) || state.contestInput);
+    pickBoard(item.p, item.n, item.t, current, item.en);
+  }
+
+  function pickBoard(path, name, date, current, en) {
+    if (!path || state.onlineLoading) return;
+    state.boardEnglishTitle = en || '';
+    var saved = current ? qojContest() : state.qoj.byContest[path];
+    var manual = !!(saved && saved.manual && (saved.url || !state.dataReturnToQoj));
+    var meta = state.pendingBoardMeta = {
+      path: path, name: name, en: en || '', start: date, current: !!current,
+      manual: manual, url: manual ? qojUrlOf(saved.url) : '',
+      best: null, fallbacks: [], matchStatus: ''
+    };
+    resetMatch();
+    setLoadStatus((date ? date + ' · ' : '') + (name || path));
+    renderBoards(boardPicker.items);
+    $('#dataQojDetails').open = true;
+    recommend(meta);
+  }
+
+  async function loadBoardPicker(query, chooseFirst) {
+    var request = ++boardPicker.request;
+    var path = Data.boardPath(query);
+    var q = path || query;
+    var tip = $('#boardPickerTip');
+    tip.textContent = '搜索中…';
+    var data = boardPicker.cache.get(q);
+    try {
+      if (!data) {
+        data = await pickerRequest('/api/boards?q=' + encodeURIComponent(q) + '&limit=60');
+        if (boardPicker.cache.size >= 50) boardPicker.cache.clear();
+        boardPicker.cache.set(q, data);
+      }
+      if (request !== boardPicker.request) return;
+      var items = data.items.slice();
+      if (!q) {
+        var recent = Data.getRecent().slice(0, 3).map(function (r) {
+          var p = Data.boardPath(r.path);
+          if (!p) return null;
+          var known = items.find(function (b) { return b.p === p; });
+          return Object.assign({ p: p, n: r.name, recent: true }, known);
+        }).filter(Boolean);
+        items = recent.concat(items.filter(function (b) { return !recent.some(function (r) { return r.p === b.p; }); }));
+      }
+      var exact = path && items.find(function (b) { return b.p === path; });
+      if (path && !exact && !items.length) {
+        exact = { p: path, n: path };
+        items.push(exact);
+      }
+      renderBoards(items);
+      $('#boardPickerList').scrollTop = 0;
+      tip.textContent = !items.length ? '没有结果，换个关键词试试' : q ? items.length + ' 场' : '最近比赛';
+      if (exact || chooseFirst) chooseBoard(exact || items[0]);
+    } catch (e) {
+      if (request !== boardPicker.request) return;
+      tip.textContent = '目录暂不可用，可粘贴链接';
+      renderBoards(path ? [{ p: path, n: path }] : []);
+      if (path) chooseBoard(boardPicker.items[0]);
+    }
+  }
+
+  function bindBoardPicker() {
+    var search = els.dataUrl;
+    search.addEventListener('input', function () {
+      ++boardPicker.request;
+      clearTimeout(boardPicker.timer);
+      state.pendingBoardMeta = null;
+      resetMatch();
+      setLoadStatus('');
+      renderBoards([]);
+      var q = search.value.trim();
+      $('#boardPickerTip').textContent = '搜索中…';
+      boardPicker.timer = setTimeout(function () { loadBoardPicker(q); }, Data.boardPath(q) ? 0 : 110);
+    });
+    bindList(search, $('#boardPickerList'), boardPicker, chooseBoard, function () {
+      clearTimeout(boardPicker.timer);
+      if (state.pendingBoardMeta) doLoadOnline();
+      else if (boardPicker.items.length) chooseBoard(boardPicker.items[0]);
+      else loadBoardPicker(search.value.trim(), true);
+    });
+  }
+
+  var pendingProblems = new WeakMap();
   async function loadQojProblems(url) {
     if (!state.qoj.available) { toast('需要本地服务', 'err'); return; }
     var ctxKey = state.key;
     var ctxContest = qojContest();
+    if (!url || pendingProblems.get(ctxContest) === url) return;
+    pendingProblems.set(ctxContest, url);
+    renderQojContest();
     var ctxUrl = String(url || '');
     var ctxProblems = state.view ? state.view.problems.slice() : [];
     try {
@@ -3264,7 +3801,10 @@ function updateStatus() {
     } catch (e) {
       if (state.key !== ctxKey || qojContest() !== ctxContest || String(ctxContest.url || '') !== ctxUrl) return;
       qojLog('读取题目失败：' + e.message);
-      toast('读取题目失败：' + e.message, 'err');
+      toast('QOJ 题目暂未加载，可在提交页重试。榜单可正常使用。', 'err');
+    } finally {
+      if (pendingProblems.get(ctxContest) === url) pendingProblems.delete(ctxContest);
+      if (qojContest() === ctxContest) renderQojContest();
     }
   }
 
@@ -3274,7 +3814,11 @@ function updateStatus() {
     if (!c.url) { toast('先在「比赛」那一行关联这场比赛的 QOJ 链接', 'err'); return; }
     var pIdx = Number($('#qojProblem').value);
     var problemId = c.mapping[pIdx];
-    if (!problemId) { toast('这道题还没有对应的 QOJ 题号', 'err'); return; }
+    if (!problemId) {
+      if (!state.qoj.loggedIn && !$('#btnQojRetry').hidden) $('#btnQojRetry').click();
+      else toast('请先在“账号与映射”核对这道题的 QOJ 题号', 'err');
+      return;
+    }
     var code = $('#qojCode').value;
     if (!code.trim()) { toast('粘贴代码', 'err'); return; }
     if (!state.myTeam) { toast('先设置「我的队伍」，提交结果才能记进榜单', 'err'); return; }
@@ -3378,7 +3922,6 @@ window.VPApp = {
     _renderNotices: renderNotices,
     _renderMyBar: renderMyBar,
     _renderRecap: renderRecap,
-    _toggleMyBar: toggleMyBar,
     _toggleRecap: toggleRecap,
     _runMyBarAction: runMyBarAction,
     _jumpToMyRow: jumpToMyRow,
@@ -3391,6 +3934,8 @@ window.VPApp = {
     _openModal: openModal,
     _closeModal: closeModal,
     _setMode: setMode,
-    _syncDataQojSummary: syncDataQojSummary,
+    _openEditorial: openEditorial,
+    _updateEditorialBtn: updateEditorialBtn,
+    _ensureEditorial: ensureEditorial,
   };
 })();

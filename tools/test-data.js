@@ -53,7 +53,7 @@ require(path.join(__dirname, '..', 'assets', 'data.js'));
 
 (async function () {
   console.log('— 在线直连 —');
-  const res = await global.Data.loadOnline('https://board.xcpcio.com/data/test/');
+  const res = await global.Data.loadOnline('https://board.xcpcio.com/data/icpc/50th/nanjing/');
   ok(res && res.config && res.config.contest_name === 'Test Contest', '返回 config');
   ok(res.teams && res.teams.t1 && res.teams.t1.name === 'Alpha', '返回 team.json');
   ok(Array.isArray(res.runs) && res.runs.length === 2, '返回 run.json');
@@ -67,6 +67,49 @@ require(path.join(__dirname, '..', 'assets', 'data.js'));
   ok(teamCall && teamCall.usedJson && !teamCall.usedText, 'team.json 直接解析，不驻留文本');
   ok(runCall && runCall.usedJson && !runCall.usedText, 'run.json 直接解析，不驻留文本');
   ok(configCall && configCall.usedText, 'config.json 仍走文本兜底');
+  ok(configCall.url === 'https://board-data.xcpcio.com/data/icpc/50th/nanjing/config.json', '旧数据链接迁移到官方数据域名');
+
+  console.log('— 官方分享链接与比赛路径 —');
+  const key = 'icpc/51st/wuhan';
+  const primary = 'https://board-data.xcpcio.com/data/' + key + '/';
+  const mirror = 'https://xcpcio.github.io/board-data/data/' + key + '/';
+  const shareLinks = [
+    key, '/' + key + '/', 'https://board.xcpcio.com/' + key + '?lang=zh-CN#standings',
+    'https://board.xcpcio.com/#/' + key, 'https://xcpcio.com/zh/board/' + key + '/',
+    'xcpcio.com/board/' + key, primary + 'config.json?v=1', mirror + 'run.json'
+  ];
+  ok(shareLinks.every(link => Data.boardPath(link) === key &&
+    Data.candidateBases(link).join() === [primary, mirror].join()), '官网、分享、历史链接指向同一场比赛');
+  ok(!Data.boardPath('武汉') && !Data.boardPath('ICPC 51') && !Data.boardPath('https://qoj.ac/contest/12'),
+    '搜索词和其他站点的链接不会误判为榜单路径');
+
+  console.log('— 启动器跨域代理与学校表 —');
+  Data.serverInfo.checked = Data.serverInfo.available = true;
+  const seen = [];
+  const idTeam = { id: 'A', name: 'Alpha', organization_id: '5' };
+  const modernConfig = { ...config, organizations: { url: 'organizations.json' } };
+  const body = { 'config.json': modernConfig, 'team.json': [idTeam],
+    'run.json': runs, 'organizations.json': [{ id: 5, name: '武汉大学' }] };
+  global.fetch = async function (url, opts) {
+    const target = new URL(url, 'http://localhost').searchParams.get('url');
+    seen.push({ url, target, cache: opts.cache });
+    const result = body[target.split('/').pop()];
+    return { ok: true, json: async () => result, text: async () => JSON.stringify(result) };
+  };
+  const modern = await Data.loadOnline(key);
+  ok(seen.length === 4 && seen.every(s => s.url.startsWith('/api/proxy?') &&
+    s.target.startsWith(primary) && s.cache === 'default'), '启动器优先使用代理，允许复用代理的有效缓存');
+  ok(modern.viaProxy && modern.source === primary && modern.input === key && modern.teams[0].organization === '武汉大学',
+    '武汉站按组织 ID 补齐学校，最近比赛保留简短路径');
+
+  console.log('— 备用站点与热身赛 —');
+  global.fetch = async function (url) {
+    if (!url.startsWith(mirror) || url.endsWith('team.json')) return { ok: false, status: 404 };
+    return { ok: true, json: async () => runs, text: async () => JSON.stringify(config) };
+  };
+  const fallback = await Data.loadOnline(key);
+  ok(fallback.source === mirror && !fallback.viaProxy && fallback.warned && fallback.teams[0].id === 't1',
+    '主站无法访问时自动尝试备用站，缺队伍表时按提交恢复队伍');
 
   console.log('— 文件识别 —');
   ok(global.Data.classifyJson([{ problem_id: 0, team_id: 't1', result: 'ACCEPTED', timestamp: 1 }]) === 'runs',

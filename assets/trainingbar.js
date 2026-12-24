@@ -38,7 +38,6 @@
     else if (submitting > 0) todo = { kind: 'submitting', count: submitting, label: '提交中 ' + submitting };
     else if (retry > 0) todo = { kind: 'retry', count: retry, label: '暂时查不到 ' + retry };
     else if (judging > 0) todo = { kind: 'judging', count: judging, label: '评测中 ' + judging };
-    else if (input.finished && input.hasEditorial) todo = { kind: 'editorial', count: 1, label: '查看题解' };
     else todo = { kind: 'record', count: 0, label: '记录提交' };
 
     return {

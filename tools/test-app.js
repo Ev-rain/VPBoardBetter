@@ -21,9 +21,11 @@ function stub(sel) {
       className: '',
       title: '',
       children: [],
+      clientHeight: 600,
       addEventListener() {},
       removeEventListener() {},
       appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
+      replaceChildren(c) { this.children = c && c.children ? c.children.slice() : Array.from(arguments); this.children.forEach(x => { x.parentNode = this; }); },
       insertBefore(c) { c.parentNode = this; return c; },
       remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(x => x !== this); },
       getBoundingClientRect() { return { left: 0, top: 0, width: 560, height: 190 }; },
@@ -67,7 +69,10 @@ const document = {
   getElementById(id) { return stub('#' + id); },
   activeElement: null,
   contains() { return true; },
-  createElement(tag) { const n = stub('el:' + tag); n.tagName = tag; return n; },
+  createElement(tag) { const n = stub('el:' + tag + ':' + Object.keys(nodes).length); n.tagName = tag; return n; },
+  createDocumentFragment() {
+    return { children: [], appendChild(c) { this.children.push(c); c.parentNode = this; return c; } };
+  },
   addEventListener() {}
 };
 const window = {
@@ -140,7 +145,7 @@ function ok(cond, msg, extra) {
 console.log('— 安静时段 —');
 app.renderBoard(true);
 const firstCalls = computeCalls;
-ok(app.state.rowCache.size === 359, '首次渲染 359 行', app.state.rowCache.size);
+ok(app.state.rowCache.size <= 60 && app.state.visibleRows.length === 359, '首次只创建视口附近行并保留完整名次索引', { rendered: app.state.rowCache.size, total: app.state.visibleRows.length });
 app.state.elapsed = 1000;
 app.renderBoard(false);
 ok(computeCalls === firstCalls, '没有新提交的秒不重算榜单', computeCalls - firstCalls);
@@ -148,13 +153,12 @@ ok(computeCalls === firstCalls, '没有新提交的秒不重算榜单', computeC
 console.log('— 搜索 —');
 app.state.search = '__no_such_team__';
 app.renderBoard(false);
-ok(app.state.rowCache.size === 359, '搜索无结果时不销毁行缓存', app.state.rowCache.size);
+ok(app.state.rowCache.size === 0 && app.state.visibleRows.length === 0, '搜索无结果时释放行节点并保留空结果', { rendered: app.state.rowCache.size, visible: app.state.visibleRows.length });
 ok(app.state.standings && app.state.standings.rows.length === 359, '榜单仍保留全部队伍');
-ok(Array.from(app.state.rowCache.values()).every(function (r) { return r.tr.hidden; }), '无匹配时所有行隐藏');
+ok(!!app.state.emptyTr, '无匹配时显示空结果行');
 app.state.search = '';
 app.renderBoard(false);
-ok(app.state.rowCache.size === 359, '清空搜索后行缓存仍完整');
-ok(Array.from(app.state.rowCache.values()).every(function (r) { return !r.tr.hidden; }), '清空搜索后所有行恢复显示');
+ok(app.state.rowCache.size <= 60 && app.state.visibleRows.length === 359, '清空搜索后按需恢复视口行');
 
 /* —— 播放进度必须按墙钟走 ——
    窗口被最小化/遮挡时 rAF 会停，进度若按帧累加就会漏掉整段时间。 */
@@ -248,7 +252,6 @@ function resetIntegration() {
   S.key = 'ux-test-key';
   S.contestKey = 'ux-test-key';
   S.lastDeleted = null;
-  S.myBarCollapsed = false;
   S.recapOpen = true;
   S.standings = null;
   S.standingsView = null;
@@ -269,9 +272,11 @@ ok(stub('#myBarTeam').textContent === '未设置我的队伍' && stub('#myBar').
   '集成：无我的队伍显示未设置并加 no-team');
 ok(stub('#myBarRank').textContent === '—' && stub('#myBarSolved').textContent === '—' && stub('#myBarPenalty').textContent === '—',
   '集成：无队伍的数字字段是破折号，不编造 0');
-ok(stub('#myBarRecord').hidden === true, '集成：无队伍隐藏常驻记录按钮');
-ok(stub('#myBarTodo').hidden === false && stub('#myBarTodo').textContent === '设置我的队伍' && stub('#myBarTodo').dataset.kind === 'setup',
-  '集成：无队伍待办是设置我的队伍');
+ok(stub('#myBarQoj').hidden === false && stub('#myBarQoj').textContent === '提交到 QOJ', '集成：无队伍显示 QOJ 提交入口');
+ok(stub('#myBarTodo').hidden === true, '集成：无队伍隐藏重复待办');
+app._runMyBarAction('qoj');
+ok(stub('#teamSetupOverlay').hidden === false, '集成：无队伍点击 QOJ 先打开创建队伍面板');
+app._closeModal(stub('#teamSetupOverlay'));
 
 const me = {
   id: VP.ME_ID, name: '我', org: '本机', official: true, unofficial: false, girl: false,
@@ -290,7 +295,7 @@ let myRow = S.standings.rows.find(function (r) { return r.team.id === VP.ME_ID; 
 ok(!!myRow && stub('#myBarTeam').textContent === '我', '集成：有队伍时训练条显示队名');
 ok(!!myRow && stub('#myBarRank').textContent === String(myRow.rank) && stub('#myBarSolved').textContent === String(myRow.solved) &&
   stub('#myBarPenalty').textContent === String(myRow.penalty), '集成：有队伍无记录显示当前真实 0 过 / 0 罚 / 实际名次');
-ok(stub('#myBarRecord').hidden === false && stub('#myBarTodo').hidden === true, '集成：默认待办由常驻记录按钮承担，不重复显示 todo');
+ok(stub('#myBarTodo').hidden === true, '集成：无待办时不显示重复的记录入口');
 
 app._runMyBarAction('record');
 ok(stub('#recordOverlay').hidden === false, '集成：训练条记录提交一步打开记录弹窗');
@@ -300,17 +305,18 @@ ok(stub('#recordOverlay').hidden === true, '集成：关闭记录弹窗');
 S.search = '__ux_no_match__';
 stub('#search').value = S.search;
 app.renderBoard(false);
-ok(S.rowCache.get(VP.ME_ID).tr.hidden === true, '集成：搜索隐藏我的行');
+ok(S.visibleRows.length === 0 && !S.rowCache.has(VP.ME_ID), '集成：搜索结果为空时不保留榜单行 DOM');
 app._jumpToMyRow();
 ok(S.search === '' && stub('#search').value === '', '集成：跳行先清空搜索');
-ok(S.rowCache.get(VP.ME_ID).tr.hidden === false, '集成：跳行后我的行重新可见');
-ok(stub('el:tr')._scrolled && stub('el:tr')._scrolled.block === 'center', '集成：跳行滚动到我的行中央');
-ok(stub('el:tr').classList.contains('jump-target'), '集成：跳行临时高亮');
+let jumpedRow = S.rowCache.get(VP.ME_ID).tr;
+ok(!!jumpedRow, '集成：跳行后我的行重新物化');
+ok(jumpedRow._scrolled && jumpedRow._scrolled.block === 'center', '集成：跳行滚动到我的行中央');
+ok(jumpedRow.classList.contains('jump-target'), '集成：跳行临时高亮');
 window.__reduceMotion = true;
 app._jumpToMyRow();
-ok(stub('el:tr')._scrolled && stub('el:tr')._scrolled.behavior === 'auto', '集成：reduced motion 下跳行用瞬时滚动');
+ok(S.rowCache.get(VP.ME_ID).tr._scrolled && S.rowCache.get(VP.ME_ID).tr._scrolled.behavior === 'auto', '集成：reduced motion 下跳行用瞬时滚动');
 window.__reduceMotion = false;
-stub('el:tr').classList.remove('jump-target');
+S.rowCache.get(VP.ME_ID).tr.classList.remove('jump-target');
 
 S.officialOnly = true;
 S.standings = null;
@@ -334,16 +340,6 @@ ok(stub('#myBarTodo').hidden === false && stub('#myBarTodo').textContent === '�
 window.localStorage.setItem('xcpciovp.qojPending.v2', JSON.stringify({ schema: 2, jobs: [] }));
 app._loadQojJobs();
 ok(stub('#myBarTodo').hidden === true, '集成：无当前比赛任务时回到常驻记录');
-
-app._toggleMyBar();
-ok(S.myBarCollapsed === true && stub('#myBar').classList.contains('collapsed') && stub('#myBar').classList.contains('no-team') === false,
-  '集成：折叠只加 collapsed 状态');
-ok(stub('#myBarTeam').textContent === '我' && stub('#myBarRecord').hidden === false, '集成：折叠后仍保留队名和记录提交');
-ok(stub('#myBarToggle').getAttribute('aria-expanded') === 'false' && stub('#myBarToggle').textContent === '展开',
-  '集成：折叠同步 aria-expanded 与展开文案');
-app._toggleMyBar();
-ok(S.myBarCollapsed === false && stub('#myBarToggle').getAttribute('aria-expanded') === 'true' && stub('#myBarToggle').textContent === '收起',
-  '集成：再次展开恢复');
 
 /* U-1：撤销脱离抽屉、宿主切换 */
 S.myRuns = [{ id: 'r1', teamId: VP.ME_ID, p: 0, t: 600000, realTs: 600000, st: 'AC', raw: 'AC', manual: true, origin: 'manual', note: '', createdAt: 1 }];
@@ -460,5 +456,121 @@ ok(S.finished === false && stub('#recap').hidden === true, '集成：往回 seek
 app._seekTo(S.view.virtualDuration);
 ok(S.finished === true && stub('#recap').hidden === false && stub('#recapBody').hidden === false, '集成：再次到终点复盘重新出现');
 
-console.log(failures ? '\n失败 ' + failures + ' 项' : '\n全部通过 ✓');
-process.exit(failures ? 1 : 0);
+/* 题解入口：旧版“只认中文”写下的 {none:true} 缓存不能让按钮一直停在比赛页 */
+(async function editorialIntegration() {
+  const qojCalls = [];
+  window.QOJ = {
+    available: true,
+    editorial: function (url) {
+      qojCalls.push(url);
+      return Promise.resolve({
+        ok: true,
+        pick: { href: 'https://qoj.ac/contest/1093/editorial/77', text: 'Tutorials (en)' },
+        items: [{ text: 'Tutorials (en)', href: 'https://qoj.ac/contest/1093/editorial/77' }]
+      });
+    }
+  };
+  // 旧版还会把 editorialLoading 一起写进缓存：读回来若不清掉，按钮会永远停在“查找题解…”
+  window.localStorage.setItem('xcpciovp.qoj.v2', JSON.stringify({ byContest: {
+    'ux-test-key': { url: 'https://qoj.ac/contest/1093', editorial: { none: true }, editorialLoading: true }
+  } }));
+  app.loadQoj();
+  ok(!S.qoj.byContest['ux-test-key'].editorialLoading, '集成：读回缓存时清掉旧版写入的 editorialLoading 瞬时状态');
+  S.finished = true;
+  app._updateEditorialBtn();
+  ok(stub('#btnEditorial').textContent === '查找中…', '集成：查找题解期间按钮显示查找中…');
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+  const cur = S.qoj.byContest['ux-test-key'];
+  ok(qojCalls.length === 1 && qojCalls[0] === 'https://qoj.ac/contest/1093',
+    '集成：旧版只认中文留下的 none 缓存被丢弃并重新查找');
+  ok(!!cur.editorial && cur.editorial.url === 'https://qoj.ac/contest/1093/editorial/77' && cur.editorial.v === 2,
+    '集成：重新查到的英文题解写回带版本的缓存');
+  ok(stub('#btnEditorial').hidden === false && stub('#btnEditorial').textContent === '打开题解',
+    '集成：有英文题解附件时按钮显示打开题解，而不是打开比赛页');
+  const persisted = JSON.parse(window.localStorage.getItem('xcpciovp.qoj.v2'));
+  ok(!('editorialLoading' in persisted.byContest['ux-test-key']), '集成：写回缓存不包含 editorialLoading 瞬时状态');
+
+  // 完赛后“只有一个题解按钮”：训练条不再冒出第二个查看题解待办
+  S.myTeam = me;
+  S.myTeamId = VP.ME_ID;
+  S.finished = true;
+  S.standings = null;
+  S.standingsView = null;
+  S.renderKey = '';
+  app.renderBoard(true);
+  app._renderMyBar();
+  ok(stub('#myBarTodo').hidden === true && stub('#btnEditorial').hidden === false,
+    '集成：完赛后题解只在复盘标题旁有按钮，训练条没有第二个题解待办');
+
+  let opened = '';
+  window.fetch = function (url) {
+    opened = String(url);
+    return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({ ok: true }); } });
+  };
+  await app._openEditorial();
+  ok(opened === '/api/open?url=' + encodeURIComponent('https://qoj.ac/contest/1093/editorial/77'),
+    '集成：点击题解按钮用默认浏览器打开英文题解附件');
+
+  /* 查找失败时提示真实原因（例如 QOJ 登录过期），而不是笼统的“暂时无法读取题解” */
+  app._noticeCenter.clear();
+  window.QOJ.editorial = function () { return Promise.reject(new Error('请先登录 QOJ')); };
+  cur.editorial = { none: true };
+  app._updateEditorialBtn();
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  ok(app._noticeCenter.active().some(function (n) { return n.text.indexOf('QOJ 登录已过期') >= 0; }),
+    '集成：题解查找失败时提示真实原因（登录过期）');
+  ok(stub('#btnEditorial').textContent === '查找题解' && stub('#btnEditorial').title.indexOf('请先登录 QOJ') >= 0,
+    '集成：查找失败后按钮依旧显示查找题解并带失败原因');
+
+  // 失败后再点「查找题解」重试：按钮立刻显示查找中…
+  let releaseRetry;
+  window.QOJ.editorial = function () { return new Promise(function (res) { releaseRetry = res; }); };
+  const retry = app._openEditorial();
+  ok(stub('#btnEditorial').textContent === '查找中…', '集成：失败后点击查找题解立刻显示查找中…');
+  releaseRetry({ ok: true, pick: { href: 'https://qoj.ac/contest/1093/editorial/79', text: 'Tutorials (en)' }, items: [] });
+  await retry;
+  ok(opened === '/api/open?url=' + encodeURIComponent('https://qoj.ac/contest/1093/editorial/79'),
+    '集成：失败后重试查找到附件后直接打开');
+
+  /* 登录过期：有记住的账号密码时先自动重登并重查；登不上才提示 */
+  window.localStorage.setItem('xcpciovp.qojlogin.v1', JSON.stringify({ user: 'demo', pass: 'secret', remember: true }));
+  const loginCalls = [];
+  let editorialCalls = 0;
+  window.QOJ = {
+    available: true,
+    editorial: function () {
+      editorialCalls++;
+      if (editorialCalls === 1) return Promise.reject(new Error('请先登录 QOJ'));
+      return Promise.resolve({ ok: true, pick: { href: 'https://qoj.ac/contest/1093/editorial/78', text: 'Tutorials (en)' }, items: [] });
+    },
+    login: function (u, p) { loginCalls.push([u, p]); return Promise.resolve({ ok: true, user: 'demo' }); }
+  };
+  delete cur.editorial;
+  cur.editorialErrAt = 0;
+  cur.editorialLoading = false;
+  S.qoj.loggedIn = false;
+  app._noticeCenter.clear();
+  app._updateEditorialBtn();
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+  ok(loginCalls.length === 1 && loginCalls[0][0] === 'demo' && loginCalls[0][1] === 'secret',
+    '集成：题解提示未登录时用记住的账号密码自动重新登录');
+  ok(editorialCalls === 2 && !!cur.editorial && cur.editorial.url === 'https://qoj.ac/contest/1093/editorial/78' && S.qoj.loggedIn === true,
+    '集成：自动重登成功后重查题解并拿到附件');
+  ok(stub('#btnEditorial').textContent === '打开题解' && !app._noticeCenter.active().some(function (n) { return n.text.indexOf('登录已过期') >= 0; }),
+    '集成：自动重登成功时不弹登录过期提示');
+
+  window.QOJ.login = function () { return Promise.reject(new Error('用户名或密码错误')); };
+  window.QOJ.editorial = function () { return Promise.reject(new Error('请先登录 QOJ')); };
+  delete cur.editorial;
+  cur.editorialErrAt = 0;
+  cur.editorialLoading = false;
+  app._noticeCenter.clear();
+  app._updateEditorialBtn();
+  for (let i = 0; i < 40; i++) await Promise.resolve();
+  ok(app._noticeCenter.active().some(function (n) { return n.text.indexOf('QOJ 登录已过期') >= 0; }),
+    '集成：自动重登失败后才提示手动重新登录');
+  ok(stub('#btnEditorial').textContent === '查找题解', '集成：自动重登失败后按钮仍是查找题解，可再试');
+})().then(function () {
+  console.log(failures ? '\n失败 ' + failures + ' 项' : '\n全部通过 ✓');
+  process.exit(failures ? 1 : 0);
+}, function (e) { console.error(e); process.exit(1); });

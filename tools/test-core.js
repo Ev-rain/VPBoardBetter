@@ -193,6 +193,7 @@ console.log('— 视图复用与事件查询 —');
 
 {
   const view2 = VP.buildView(ds2, 'full');
+  ok(VP.runCountAt(view2, 299999.9) === 0 && VP.runCountAt(view2, 300000) === 1, '缓存边界按提交时刻精确区分');
   ok(!VP.hasRunsBetween(view2, 0, 299999), '300s 前没有提交');
   ok(VP.hasRunsBetween(view2, 0, 300000), '300s 处有提交');
   ok(!VP.hasRunsBetween(view2, 300000, 599999), '300–600s 之间没有提交');

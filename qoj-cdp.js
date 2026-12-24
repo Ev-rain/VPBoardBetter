@@ -564,7 +564,7 @@ async function problems(contestUrl) {
   const url = contestUrl ? new URL(contestUrl, ORIGIN + '/').toString() : ORIGIN + '/problems';
   await goto(url);
   const t = await text();
-  if (/Please login|请先登录/i.test(t)) throw new Error('还没有登录 QOJ');
+  if (/Please login|请先登录/i.test(t) || await evaluate('location.pathname === "/login"')) throw new Error('请先登录 QOJ');
   await sleep(300);
   const raw = await evaluate(`(() => {
     const out = [], seen = new Set();
@@ -586,6 +586,26 @@ async function problems(contestUrl) {
 
 /* ---------------- 题解附件 ---------------- */
 
+function selectEditorial(items) {
+  const seen = new Set();
+  const normalized = (items || []).filter(x => x && x.href && !seen.has(x.href) && seen.add(x.href))
+    .map(x => {
+      const text = String(x.text || '').replace(/\s+/g, ' ').trim();
+      const langMatch = /[（(]\s*((?:zh|en)(?:[-_][a-z]{2,4})?)\s*[)）]\s*$/i.exec(text)
+        || /\b(zh-cn|zh-hans|zh-sg|zh|en-us|en)\b/i.exec(text);
+      const lang = String(x.lang || (langMatch && langMatch[1]) || '').toLowerCase().replace('_', '-');
+      return { text, href: x.href, lang };
+    });
+  // 中文优先；没有中文附件时沿用升级前的回退顺序：英文 → 带题解字样的 → 任一附件。
+  // 只有真的一个附件候选都没有才返回 null，由前端回到 QOJ 比赛页。
+  const pick = normalized.find(x => x.lang === 'zh-cn')
+    || normalized.find(x => /^zh(?:-|$)/i.test(x.lang))
+    || normalized.find(x => /^en(?:-|$)/i.test(x.lang))
+    || normalized.find(x => /tutorial|题解|editorial|solution/i.test(x.text))
+    || normalized[0] || null;
+  return { items: normalized, pick };
+}
+
 async function editorials(contestUrl) {
   const raw = String(contestUrl || '').trim();
   if (!raw) throw new Error('还没有关联 QOJ 比赛');
@@ -593,37 +613,30 @@ async function editorials(contestUrl) {
   if (!browser) await connect();
   await goto(url);
   await sleep(500);
-  const t = await text();
-  if (/Please login|请先登录/i.test(t)) throw new Error('还没有登录 QOJ');
+  const pageText = await text();
+  const pagePath = await evaluate('location.pathname');
+  if (/Please login|请先登录/i.test(pageText) || /^\/login\/?$/i.test(String(pagePath || ''))) throw new Error('请先登录 QOJ');
   const out = await evaluate(`(() => {
     const norm = (s) => (s || '').replace(/\\s+/g, ' ').trim();
     const items = [];
     document.querySelectorAll('a[href]').forEach(a => {
-      const t = norm(a.textContent);
-      const h = a.getAttribute('href') || '';
-      if (!t || t.length > 80) return;
-      if (!/tutorial|题解|editorial|solution/i.test(t + ' ' + h)) return;
-      items.push({ text: t, href: a.href });
+      const label = norm([a.textContent, a.getAttribute('aria-label'), a.getAttribute('title')].filter(Boolean).join(' '));
+      const context = norm(a.closest('li, tr, .list-group-item')?.textContent || '');
+      const href = a.getAttribute('href') || '';
+      if (!/tutorial|题解|editorial|solution/i.test(label + ' ' + href + ' ' + context)) return;
+      const langMatch = /\\((zh(?:[-_](?:cn|hans|sg))?|en(?:[-_]us)?)\\)/i.exec(label + ' ' + context + ' ' + href) ||
+        /\\b(zh-cn|zh-hans|zh-sg|zh|en-us|en)\\b/i.exec(label + ' ' + context + ' ' + href);
+      items.push({ text: label || context || 'Tutorial', href: a.href,
+        lang: langMatch ? langMatch[1].toLowerCase().replace('_', '-') : '' });
     });
     return JSON.stringify(items);
   })()`);
   let items = [];
   try { items = JSON.parse(out || '[]'); } catch (e) { items = []; }
-  const seen = new Set();
-  items = items.filter(function (x) {
-    if (!x.href || seen.has(x.href)) return false;
-    seen.add(x.href);
-    return true;
-  });
-  items = items.map(function (x) {
-    const m = /\(([a-zA-Z-]{2,10})\)\s*$/.exec(x.text);
-    return { text: x.text, href: x.href, lang: m ? m[1].toLowerCase() : '' };
-  });
-  const pick = items.find(function (x) { return x.lang === 'zh-cn'; })
-    || items.find(function (x) { return /^zh/i.test(x.lang); })
-    || items.find(function (x) { return x.lang === 'en'; })
-    || items.find(function (x) { return /tutorial/i.test(x.text); })
-    || items[0] || null;
+  // 中文优先；没有中文附件时回退英文/任一附件。只有完全没有附件时候前端才回到 QOJ 比赛页。
+  const selection = selectEditorial(items);
+  items = selection.items;
+  const pick = selection.pick;
   dbg('题解页 ' + url + ' → ' + items.length + ' 个候选，选中: ' + (pick ? pick.text : '无'));
   return { contest: url, items: items, pick: pick };
 }
@@ -632,18 +645,22 @@ async function editorials(contestUrl) {
 
 let contestsCache = { ts: 0, list: [] };
 const CONTESTS_CACHE_FILE = path.join(__dirname, '_qoj-contests.cache.json');
+const CONTESTS_SCHEMA = 3;
 
 function readContestsDisk() {
   try {
     if (!fs.existsSync(CONTESTS_CACHE_FILE)) return null;
     const j = JSON.parse(fs.readFileSync(CONTESTS_CACHE_FILE, 'utf8'));
-    if (!j || !Array.isArray(j.list) || !j.list.length) return null;
-    return j;
+    if (!j || (j.schema !== 2 && j.schema !== CONTESTS_SCHEMA) || !Array.isArray(j.list) || !j.list.length) return null;
+    const list = j.schema === 2
+      ? j.list.map(r => Object.assign({}, r, { titles: Array.isArray(r.titles) && r.titles.length ? r.titles : [r.title] }))
+      : j.list;
+    return { schema: CONTESTS_SCHEMA, ts: j.ts, list };
   } catch (e) { return null; }
 }
 
 function writeContestsDisk(list) {
-  try { fs.writeFileSync(CONTESTS_CACHE_FILE, JSON.stringify({ ts: Date.now(), list: list }), 'utf8'); } catch (e) { }
+  try { fs.writeFileSync(CONTESTS_CACHE_FILE, JSON.stringify({ schema: CONTESTS_SCHEMA, ts: Date.now(), list: list }), 'utf8'); } catch (e) { }
 }
 
 async function fetchContestsOnce() {
@@ -660,30 +677,42 @@ async function fetchContestsOnce() {
       const m = /\\/contest\\/(\\d+)/.exec(a.getAttribute('href') || '');
       if (!m) return;
       const id = m[1];
+      const version = new URL(a.getAttribute('href'), location.origin).searchParams.get('v') || '';
+      const key = id + ':' + version;
       const title = (a.textContent || '').replace(/\\s+/g, ' ').trim();
       if (!title) return;
       const row = a.closest('tr') || a.closest('li') || a.parentElement;
       const rowText = row ? (row.textContent || '').replace(/\\s+/g, ' ').trim() : '';
       const dm = /(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2}):(\\d{2})/.exec(rowText);
       const start = dm ? dm[1] + '-' + dm[2] + '-' + dm[3] + ' ' + dm[4] + ':' + dm[5] : '';
-      const cur = byId.get(id);
-      if (!cur) byId.set(id, { id, title, start });
-      else if (title.length > cur.title.length) { cur.title = title; if (start) cur.start = start; }
+      const cur = byId.get(key);
+      if (!cur) byId.set(key, { id, title, start, version, titles: [title] });
+      else {
+        if (!cur.titles.includes(title)) cur.titles.push(title);
+        if (title.length > cur.title.length) cur.title = title;
+        if (start && !cur.start) cur.start = start;
+      }
     });
     return JSON.stringify(Array.from(byId.values()));
   })()`);
   let list = [];
   try { list = JSON.parse(raw || '[]'); } catch (e) { list = []; }
+  if (!list.length) throw new Error('QOJ 目录暂不可用');
   list.sort((a, b) => Number(b.id) - Number(a.id));
-  contestsCache = { ts: now, list };
+  contestsCache = { schema: CONTESTS_SCHEMA, ts: now, list };
   writeContestsDisk(list);
   dbg('比赛列表 ' + list.length + ' 场');
   return list;
 }
 
+function cachedContests() {
+  if (!contestsCache.list.length) contestsCache = readContestsDisk() || contestsCache;
+  return contestsCache.list.length ? contestsCache : null;
+}
+
 async function contests() {
   const now = Date.now();
-  if (contestsCache.list.length && now - contestsCache.ts < 10 * 60 * 1000) return contestsCache.list;
+  if (contestsCache.schema === CONTESTS_SCHEMA && contestsCache.list.length && now - contestsCache.ts < 10 * 60 * 1000) return contestsCache.list;
   try {
     return await fetchContestsOnce();
   } catch (e) {
@@ -697,7 +726,7 @@ async function contests() {
       const disk = readContestsDisk();
       if (disk) {
         dbg('使用本地缓存的比赛列表（' + disk.list.length + ' 场）');
-        contestsCache = { ts: disk.ts, list: disk.list };
+        contestsCache = disk;
         return disk.list;
       }
       throw e2;
@@ -1071,4 +1100,5 @@ function cleanupStaleProfiles() {
   } catch (e) { }
 }
 
-module.exports = { login, logout, problems, editorials, contests, submit, submission, status, resumeSession, close, log, normalizeLang, verdictOf, connect, evaluate, goto, waitFor };
+module.exports = {
+  cachedContests, login, logout, problems, editorials, selectEditorial, contests, submit, submission, status, resumeSession, close, log, normalizeLang, verdictOf, connect, evaluate, goto, waitFor };

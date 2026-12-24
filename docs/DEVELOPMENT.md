@@ -65,11 +65,8 @@ docs/releases/           每个版本的发布说明（发版前先写在这里�
 ## 缓存策略
 
 - 静态资源：`gzip` + `ETag` + `304`（`app.js` 84 KB → 23 KB，二次打开 0 字节响应）。
-- 在线榜单数据：前端使用 `cache: 'no-cache'` 的条件请求（有 ETag 时走 `304`），`team.json` / `run.json` 直接 `res.json()` 解析，不再同时驻留整段文本；`config.json` 仍保留文本解析以兼容旧服务。
-- 比赛列表：`/api/boards` 内存 + `_boards.cache.json` 缓存 6 小时（响应 `max-age=300`）；重建时单飞（并发请求共用一次构建），并按路径复用已有场次的名称/日期，只补新增或缺失的 config。`/api/qoj/contests` 缓存 10 分钟（`_qoj-contests.cache.json`）。
-- 服务版本：`/api/health` 带 `build` 和 `features`，前端发现缺 `editorial` 就提示「本地服务是旧版本」，启动器也会结束/提示旧 node，避免新前端连旧接口。
-- 渲染：`view.runs` 直接复用 `dataset.runs`（无手动提交时不复制 run 对象）；榜单只在有提交跨过当前秒时重算，安静秒复用上一次结果。359 队一次全量重算约 0.1–0.3 ms，全表 DOM 不重建。
-- 播放进度：连续播放时每 5 秒落盘一次，暂停/结束/页面隐藏时立即写入，避免 debounce 被每帧重置而丢进度。
+- 在线榜单使用 `https://board-data.xcpcio.com/data/`，由本地代理并行读取配置、队伍和提交。成功响应可在浏览器复用 5 分钟。
+- 比赛列表从 `index/contest_list.json` 一次获取，缓存 6 小时。QOJ 目录优先使用本地有效缓存，过期后先返回旧目录再刷新。匹配只使用场次名称、路径和日期。
 
 ## QOJ 集成
 
@@ -91,10 +88,13 @@ QOJ 前面挂着 Cloudflare 人机验证，纯 HTTP 与 headless 都会被挡在
 
 ### 查看题解
 
-比赛回放到终点后，`ensureEditorial()` 会请求 `/api/qoj/editorial?contest=<链接>`，在 QOJ 比赛页里找
+已登录并关联时，比赛回放到终点后，`ensureEditorial()` 会请求 `/api/qoj/editorial?contest=<链接>`，在 QOJ 比赛页里找
 `/tutorial|题解|editorial|solution/i` 的链接，按 `(zh-cn)` / `(en)` 后缀选中文优先、没有再用英文；结果按比赛
-写进 localStorage，点按钮时由 `/api/open`（白名单只放 `qoj.ac`）用系统默认浏览器打开。热身赛通常没有题解附件，
-接口会返回空列表，按钮提示「这场比赛在 QOJ 上没有题解附件」。
+写进 localStorage（带版本号，规则变化后旧缓存会重查），点按钮时由 `/api/open`（白名单只放 `qoj.ac`）用系统默认浏览器打开。热身赛通常没有题解附件，
+没有任何可用附件时才提供比赛页入口。
+
+QOJ 登录态过期（题解页被跳到登录页）且本机勾过「记住密码」时，会先用记住的账号密码自动重登一次再重查题解；
+自动重登失败（或没有记住密码）才提示到「提交到 QOJ」的「账号与映射」手动登录。
 
 ## 磁盘占用
 
@@ -166,7 +166,7 @@ node tools/test-app.js         # 单独跑界面 VM 集成
 node --check assets/app.js     # 语法
 ```
 
-`tools/bench-ux.js` 仅开发用：`--bench` 默认只跑 359 队南京真实 fixture 的五类真实交互（load / modeSwitch / search / scroll / drawer），`--screens` 生成 2 视口 × 3 DPR × 14 状态（84 张）与按状态对比度原始值；3000 队和 `_seekTo` 强制事件重绘不默认运行（见 `docs/visual-upgrade-verification-2026-12-18.md`）。低完整性终端里 Edge 可能无法启动，需要由正常终端运行。
+`tools/bench-ux.js` 仅开发用：`--bench` 默认只跑 359 队南京真实 fixture 的五类真实交互（load / modeSwitch / search / scroll / drawer）；3000 队和 `_seekTo` 强制事件重绘不默认运行。低完整性终端里 Edge 可能无法启动，需要由正常终端运行。
 
 ## 2.0.0 工程落地说明
 
@@ -180,10 +180,10 @@ node --check assets/app.js     # 语法
 
 ## UX 工程落地（2026-12-18）
 
-- **范围**：M0 基线、V-1/V-2（角色 token、减噪、对比度、可见焦点、reduced-motion、图标 aria）、U-1（通知队列与非阻断宿主、错误分层、8 秒撤销）、U-2（训练条记录入口与次级设置、QOJ 折叠）、U-3（我的训练条）、F-1（复盘摘要）已实现；F-1a 本地导出未做（可选），阶段 3 性能包未预写（用户裁决 3000 队与强制重绘不具代表性，不默认测量）。
+- **范围**：M0 基线、V-1/V-2（角色 token、减噪、对比度、可见焦点、reduced-motion、图标 aria）、U-1（通知队列与非阻断宿主、错误分层、8 秒撤销）、U-2（我的队伍抽屉与 QOJ 提交入口）、U-3（我的训练条）、F-1（复盘摘要）已实现；F-1a 本地导出未做（可选），阶段 3 性能包未预写（用户裁决 3000 队与强制重绘不具代表性，不默认测量）。
 - **纯逻辑**：训练条只读 `state.standings` 中我的行与当前 `state.key` 的 `qojJobs`，按 setup > review > submitting > retry > judging > editorial > record 取值；复盘复用 `VP.computeStandings` 计算名次序列，主数字只汇总传入的 `standings.rows`，CE 只在 `view.byTeam` 另数，3 小时折算只用 cells 且 UI 标明仅参考；通知中心不访问 DOM，普通通知最多同时 2 条、带动作通知不排队、同 key 原位更新并重置计时。
 - **宿主**：无浮层时通知在 `#noticeRail`（状态栏上方、布局流内）；抽屉打开时在 `#drawerNotice`；模态框打开时在该模态框 `.modal-notice[role=alert]`。切换宿主只重绘，不重置 TTL/动作；`toast(msg,type)` 保留兼容入口。删除的 8 秒撤销由通知动作承担，抽屉关闭/重渲染不丢失。
 - **DOM 与焦点**：`openModal()` 记录打开者并在 `closeModal()` 恢复焦点；`:focus-visible` 统一可见 outline；纯图标按钮有 `aria-label`（播放/暂停、帮助、抽屉关闭、动态编辑/删除/放弃任务）；`prefers-reduced-motion` 下模态/抽屉/通知/播放/跳行过渡降为瞬时。
-- **数据与存储**：没有新增 localStorage key，不改 schema；训练条折叠与复盘展开是内存态，新载入/重开默认展开、新比赛训练条恢复展开；复盘只在已结束且 `standings`/`view` 身份变化时重算缓存，搜索只藏行不改复盘。
+- **数据与存储**：没有新增 localStorage key，不改 schema；复盘展开是内存态，新载入/重开默认展开；复盘只在已结束且 `standings`/`view` 身份变化时重算缓存，搜索只藏行不改复盘。
 - **消息文案**：加载成功等非阻断提示不再 fixed 覆盖榜行；记录校验错误在当前弹窗内显示；存储写入失败/记录损坏用 `ttlMs:0` 的常驻 `storage-error` / `records-corrupt` 错误，同 key 合并，不冒充成功。
-- **基线/验收**：当前以 `docs/visual-upgrade-before-2026-12-18/`（84 张改前基线）与 `docs/visual-upgrade-after-2026-12-18/`（84 张最终矩阵、`bench.json`、`screenshots.json`）为准；`screenshots.json` 记录真实 seed、stateProof 与 60 条对比度实测，验收摘要见 `docs/visual-upgrade-verification-2026-12-18.md`。旧 `ux-*` 工程文档与旧截图已作为过期产物清理（git 历史可追溯）。`node tools/test-all.js` 为 10 组全绿，`node tools/ux-smoke.js` 为 61 项真实 Edge 操作冒烟。
+- **基线/验收**：当前以 `docs/ux-layout-design-2026-12-19.md`、`docs/feature-upgrade-plan-2026-12-19.md`、`docs/engineering-implementation-2026-12-19.md` 和 `docs/engineering-verification-2026-12-19.md` 为准。`node tools/test-all.js`、`node tools/ux-smoke.js` 和 `node tools/test-picker-online.js` 是当前验收入口。

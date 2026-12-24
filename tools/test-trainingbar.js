@@ -55,10 +55,10 @@ console.log('— 待办优先级与计数 —');
   ok(todos([{ state: 'polling' }, { state: 'retry_wait' }]).kind === 'retry', 'retry 优先于 judging');
   ok(todos([{ state: 'retry_wait' }, { state: 'prepared' }]).kind === 'submitting', 'submitting 优先于 retry');
   ok(todos([{ state: 'prepared' }, { state: 'needs_review' }]).kind === 'review', 'review 优先于 submitting');
-  ok(todos([{ state: 'polling' }, { state: 'unknown' }], true, true).kind === 'judging', 'judging 优先于 editorial');
-  const ed = todos([], true, true);
-  ok(ed.kind === 'editorial' && ed.label === '查看题解', '已结束且题解可见才出现查看题解');
-  ok(todos([], false, true).kind === 'record', '未结束时即使题解按钮可点也回退到记录提交');
+  ok(todos([{ state: 'polling' }, { state: 'unknown' }], true, true).kind === 'judging', 'judging 仍是最高业务待办（不再有题解待办）');
+  ok(todos([], true, true).kind === 'record' && todos([], true, true).label === '记录提交',
+    '已结束且题解可见时训练条也不出题解按钮（题解只在复盘留一个入口）');
+  ok(todos([], false, true).kind === 'record', '未结束时不出现题解待办');
   ok(todos([], true, false).kind === 'record', '题解不可见时回退到记录提交');
   ok(todos([{ state: 'weird-state' }], false, false).kind === 'record', '未知任务状态不计入');
   const noTeam = TB.derive(input({ hasTeam: false, jobs: [{ state: 'needs_review' }], finished: true, hasEditorial: true }));

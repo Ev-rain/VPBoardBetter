@@ -3,8 +3,8 @@
    server.js — 本地启动器（零依赖）
    1) 静态托管本目录（index.html + assets + fixtures，gzip + ETag + 304）
    2) /api/health                自检：build / features（前端据此识别旧版本服务）
-   3) /api/proxy?url=…           白名单 CORS 代理（board.xcpcio.com / xcpcio.github.io）
-   4) /api/boards?q=…            比赛列表（GitHub tree + 各场 config.json，内存 + 磁盘缓存 6h）
+   3) /api/proxy?url=…           XCPCIO 数据代理
+   4) /api/boards?q=…            比赛列表（官方目录，内存 + 磁盘缓存 6h）
    5) /api/window                窗口尺寸/位置记忆（读写 _window.json）
    6) /api/open?url=…            用系统默认浏览器打开白名单链接（只允许 qoj.ac）
    7) /api/qoj/*                 用本机 Edge + DevTools 协议驱动 QOJ（绕过 Cloudflare）
@@ -17,16 +17,17 @@ const http = require('http');
 const https = require('https');
 const fs = require('fs');
 const cdp = require('./qoj-cdp.js');
+const ContestLinker = require('./assets/contest-linker.js');
 const path = require('path');
 const { execFile } = require('child_process');
 const { URL } = require('url');
 
 const ROOT = __dirname;
-const VERSION = '2.0.0';
-const BUILD = '2026-12-18';
+const VERSION = '2.1.0';
+const BUILD = '2026-12-24.1';
 const PORT = Number(process.env.PORT || 8787);
 const HOST = '127.0.0.1';
-const PROXY_HOSTS = new Set(['board.xcpcio.com', 'xcpcio.github.io']);
+const PROXY_HOSTS = new Set(['board-data.xcpcio.com', 'board.xcpcio.com', 'xcpcio.github.io']);
 const MAX_PROXY_BYTES = 30 * 1024 * 1024;
 
 const MIME = {
@@ -139,8 +140,8 @@ async function fetchJsonShort(url, timeoutMs) {
 function readBoardDisk() {
   try {
     const raw = JSON.parse(fs.readFileSync(BOARD_CACHE_FILE, 'utf8'));
-    if (raw && Array.isArray(raw.list) && raw.list.length) {
-      return { ts: Number(raw.ts) || 0, list: raw.list };
+    if (raw && raw.schema === 2 && Array.isArray(raw.list) && raw.list.length) {
+      return raw;
     }
   } catch (e) { /* 没有缓存或缓存损坏 */ }
   return null;
@@ -156,46 +157,41 @@ function boardDisplayName(cfg) {
   return String(texts['zh-CN'] || texts['zh'] || texts['en'] || texts['en-US'] || '').trim();
 }
 
-function usableBoardName(n) {
-  return !!n && n !== '[object Object]';
+async function buildBoardIndex() {
+  const tree = await fetchJsonShort('https://board-data.xcpcio.com/data/index/contest_list.json', 8000);
+  const list = [];
+  function visit(node) {
+    if (!node || typeof node !== 'object') return;
+    if (node.config && node.board_link) {
+      const p = node.board_link.replace(/^\/+|\/+$/g, '');
+      const st = Number(node.config.start_time);
+      const t = st > 0 ? new Date((st < 1e12 ? st * 1000 : st) + 8 * 3600000).toISOString().slice(0, 10) : '';
+      const names = node.config.contest_name;
+      list.push({ p, t, n: boardDisplayName(node.config) || p, en: names?.texts?.en || '' });
+      return;
+    }
+    Object.values(node).forEach(visit);
+  }
+  visit(tree);
+  if (!list.length) throw new Error('比赛目录为空');
+  return list.sort((a, b) => b.t.localeCompare(a.t) || a.p.localeCompare(b.p));
 }
 
-async function buildBoardIndex(prevList) {
-  const tree = await fetchJsonShort('https://api.github.com/repos/xcpcio/board-data/git/trees/main?recursive=1', 30000);
-  const paths = [];
-  (tree.tree || []).forEach((x) => {
-    const m = /^data\/(.+)\/config\.json$/.exec(x.path || '');
-    if (m) paths.push(m[1]);
-  });
-  if (!paths.length) throw new Error('仓库里没有找到 config.json');
+const searchTitles = new WeakMap();
+function searchableQoj(c) {
+  if (!searchTitles.has(c)) {
+    searchTitles.set(c, [c.title, c.id, c.start, ...ContestLinker.tokens(c.title)].join(' '));
+  }
+  return searchTitles.get(c);
+}
 
-  // 增量：已经在缓存里的场次直接复用名称/日期，只补新增或上次没抓到的场次。
-  const prev = new Map();
-  (prevList || []).forEach((x) => { if (x && x.p) prev.set(x.p, x); });
-  const list = paths.map((p) => {
-    const old = prev.get(p);
-    if (old && usableBoardName(old.n) && old.t) return { p: p, n: old.n, t: old.t };
-    return { p: p, n: '', t: '' };
+function searchContests(list, query, describe) {
+  const words = query.toLowerCase().match(/[a-z]+|\d+|[\u3400-\u9fff]+/g);
+  if (!words) return query ? [] : list;
+  return list.filter(item => {
+    const text = describe(item).toLowerCase().replace(/['’]/g, '');
+    return words.every(word => text.includes(word));
   });
-  const pending = list.filter((x) => !usableBoardName(x.n) || !x.t);
-  let cursor = 0;
-  const worker = async () => {
-    while (cursor < pending.length) {
-      const item = pending[cursor++];
-      for (const host of ['https://board.xcpcio.com/data/', 'https://xcpcio.github.io/board-data/data/']) {
-        try {
-          const cfg = await fetchJsonShort(host + item.p + '/config.json', 12000);
-          item.n = boardDisplayName(cfg);
-          const st = Number(cfg.start_time || cfg.startTime || 0);
-          if (st > 1e9) item.t = new Date(st < 1e12 ? st * 1000 : st).toISOString().slice(0, 10);
-          break;
-        } catch (e) { /* 换下一个数据源 */ }
-      }
-    }
-  };
-  await Promise.all(new Array(12).fill(0).map(worker));
-  list.sort((a, b) => (b.t || '').localeCompare(a.t || '') || a.p.localeCompare(b.p));
-  return list;
 }
 
 let boardBuilding = null;
@@ -208,12 +204,12 @@ async function boardIndex(force) {
   const now = Date.now();
   if (!force && boardCache.list.length && now - boardCache.ts < BOARD_TTL_MS) return boardCache;
 
-  // 单飞：同一时刻只跑一次构建（含 force），避免并发请求重复抓 GitHub/几百场 config。
-  if (boardBuilding) return boardBuilding;
+  // 单飞：同一时刻只跑一次构建（含 force），旧目录可在后台刷新时继续搜索。
+  if (boardBuilding) return !force && boardCache.list.length ? boardCache : boardBuilding;
   boardBuilding = (async () => {
     try {
-      const list = await buildBoardIndex(boardCache.list);
-      boardCache = { ts: Date.now(), list: list };
+      const list = await buildBoardIndex();
+      boardCache = { schema: 2, ts: Date.now(), list: list };
       try { fs.writeFileSync(BOARD_CACHE_FILE, JSON.stringify(boardCache)); } catch (e) { /* 缓存写不了就算了 */ }
       return boardCache;
     } catch (e) {
@@ -227,7 +223,7 @@ async function boardIndex(force) {
     () => { boardBuilding = null; },
     () => { boardBuilding = null; }
   );
-  return boardBuilding;
+  return !force && boardCache.list.length ? boardCache : boardBuilding;
 }
 
 /* ---------------- HTTP 服务器 ---------------- */
@@ -348,6 +344,23 @@ function runQojExclusive(task) {
   return result;
 }
 
+// 目录读取不应排在登录、读题和提交之后。只有联网刷新需要串行使用浏览器。
+// 本地内置的正式赛版本用于首次启动和 QOJ 暂不可用时的精确推荐。
+const bundledContests = require('./assets/qoj-variants.json').rows.map(([id,title,version,start]) =>
+  ({ id, title, version, start }));
+let directoryRefresh = null;
+let nextRefresh = 0;
+function contestDirectory() {
+  const cached = cdp.cachedContests();
+  const fresh = cached && Date.now() - cached.ts < 6 * 3600000;
+  if (!fresh && !directoryRefresh && Date.now() >= nextRefresh) {
+    nextRefresh = Date.now() + 60000;
+    directoryRefresh = runQojExclusive(() => cdp.contests())
+      .catch(() => null).finally(() => { directoryRefresh = null; });
+  }
+  return cached ? cached.list : bundledContests;
+}
+
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://' + HOST + ':' + PORT);
   try {
@@ -359,7 +372,7 @@ const server = http.createServer(async (req, res) => {
         port: PORT,
         version: VERSION,
         build: BUILD,
-        features: ['boards', 'editorial', 'open', 'window']
+        features: ['boards', 'editorial', 'open', 'window', 'contest-picker']
       });
     }
 
@@ -413,9 +426,7 @@ const server = http.createServer(async (req, res) => {
         const idx = await boardIndex(u.searchParams.get('refresh') === '1');
         const q = String(u.searchParams.get('q') || '').trim().toLowerCase();
         const limit = Math.min(300, Math.max(1, Number(u.searchParams.get('limit') || 40) || 40));
-        const hit = q
-          ? idx.list.filter((x) => ((x.n || '') + ' ' + x.p).toLowerCase().indexOf(q) >= 0)
-          : idx.list;
+        const hit = searchContests(idx.list, q, x => [x.n, x.en, x.p, x.t].join(' '));
         return sendJson(res, 200, { ok: true, total: idx.list.length, matched: hit.length, ts: idx.ts, items: hit.slice(0, limit) }, 'public, max-age=300');
       } catch (e) {
         return sendJson(res, 502, { ok: false, error: '读取榜单列表失败：' + e.message });
@@ -431,7 +442,7 @@ const server = http.createServer(async (req, res) => {
       const r = await rawRequest('GET', tu.toString(), { timeout: 25000 });
       res.writeHead(r.status, {
         'Content-Type': r.headers['content-type'] || 'application/octet-stream',
-        'Cache-Control': 'no-store',
+        'Cache-Control': r.status === 200 ? 'private, max-age=300' : 'no-store',
         'Access-Control-Allow-Origin': '*'
       });
       return res.end(r.body);
@@ -489,30 +500,29 @@ const server = http.createServer(async (req, res) => {
       }
       if (action === 'contests') {
         try {
-          const all = await runQojExclusive(function () { return cdp.contests(); });
+          const all = contestDirectory();
           const q = String(u.searchParams.get('q') || '').trim().toLowerCase();
           const limit = Math.min(200, Math.max(1, Number(u.searchParams.get('limit') || 40) || 40));
-          const date = String(u.searchParams.get('date') || '').trim().slice(0, 10);
-          const days = Math.min(14, Math.max(0, Number(u.searchParams.get('days') || 2) || 2));
-          let hit = q
-            ? all.filter((c) => (c.title + ' ' + c.id).toLowerCase().indexOf(q) >= 0)
-            : all;
-          // 按比赛日期找：榜单和 QOJ 的标题语言经常对不上（中文站名 vs 英文题名），
-          // 但开赛日期是一致的，用日期圈定候选再由人挑最稳。
-          if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-            const base = new Date(date + 'T00:00:00').getTime();
-            if (!isNaN(base)) {
-              hit = hit.filter((c) => {
-                const s = String(c.start || '').slice(0, 10);
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-                const t = new Date(s + 'T00:00:00').getTime();
-                return !isNaN(t) && Math.abs(t - base) <= days * 86400000;
-              });
-            }
-          }
-          return sendJson(res, 200, { ok: true, total: all.length, matched: hit.length, date: date, days: days, items: hit.slice(0, limit), log: cdp.log() }, 'public, max-age=600');
+          const hit = /^\d+$/.test(q) ? all.filter(c => c.id === q) : searchContests(all, q, searchableQoj);
+          return sendJson(res, 200, { ok: true, items: hit.slice(0, limit) });
         } catch (e) {
           return sendJson(res, 502, { ok: false, error: e.message, log: cdp.log() });
+        }
+      }
+      if (action === 'resolve') {
+        try {
+          const raw = {
+            name: String(u.searchParams.get('name') || ''),
+            en: String(u.searchParams.get('en') || ''),
+            path: String(u.searchParams.get('path') || ''),
+            start: String(u.searchParams.get('start') || '')
+          };
+          const all = contestDirectory();
+          const limit = Math.min(10, Math.max(0, Number(u.searchParams.get('limit') || 5) || 5));
+          const result = ContestLinker.resolve(raw, all, limit);
+          return sendJson(res, 200, { ok: true, ...result });
+        } catch (e) {
+          return sendJson(res, 502, { ok: false, error: '解析 QOJ 关联失败：' + e.message });
         }
       }
       if (action === 'editorial') {

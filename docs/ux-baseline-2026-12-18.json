@@ -1,0 +1,302 @@
+{
+  "schema": 1,
+  "scriptVersion": "ux-bench-2",
+  "label": "baseline",
+  "env": {
+    "date": "2026-12-19T07:08:27.499Z",
+    "machine": "CPRcomputer",
+    "cpu": "AMD Ryzen 9 7940HX with Radeon Graphics",
+    "cpuCount": 32,
+    "memoryGB": 15.2,
+    "os": "Windows_NT 10.0.26300 x64",
+    "commit": "ddf057c",
+    "dirty": true,
+    "scriptVersion": "ux-bench-2",
+    "browser": "Edg/159.0.4402.55",
+    "browserUserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+    "edgePath": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+  },
+  "threshold": {
+    "longTaskMs": 50,
+    "repeatLongTaskRuns": 2,
+    "largeVsSmallMultiplier": 2,
+    "largeVsSmallMinDeltaMs": 20,
+    "repeatMedianMaxDiffPct": 10,
+    "source": "docs/engineering-verification-2026-12-19.md §性能核查"
+  },
+  "protocol": {
+    "samples": 2,
+    "largeSamples": 2,
+    "warmup": 1,
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "dpr": 1,
+    "mode": "3h",
+    "startElapsedMs": 3600000,
+    "eventRedrawCount": null,
+    "notes": "Each action reloads the same 3h/t=3600 URL in a fresh temp profile; 1 warmup sample is excluded. load timing is Node wall-clock around Page.navigate until dataset.ready=1. search values are per-input averages from the fixed sequence; scroll is a 100-row rAF loop. eventRedraw is optional (--with-event-redraw) and uses the force-redraw _seekTo debug path, not normal playback."
+  },
+  "datasets": {
+    "small": {
+      "label": "359",
+      "path": "fixtures/icpc_50th_nanjing/",
+      "teams": 359,
+      "runs": 4075,
+      "datasetHash": "6d65bcb09eb0acb7e0504e51896058c732b4861ef8a618d29888f047de3c4ccf"
+    },
+    "large": {
+      "label": "3000",
+      "path": "fixtures/_bench-3000/",
+      "teams": 3000,
+      "runs": 34004,
+      "datasetHash": "d6949f8bfb662517a33c5a8bf03db080bc6e2e3b478258d4e6d11c5a444c262e",
+      "params": {
+        "seed": 20261218,
+        "source": "fixtures/icpc_50th_nanjing",
+        "targetTeams": 3000,
+        "copiedTeams": 2641,
+        "copyRule": "team i copies source team (i % 359) and all its runs",
+        "runIdStart": 900000,
+        "sourceRuns": 4075,
+        "syntheticRuns": 34004
+      }
+    }
+  },
+  "results": {
+    "small": {
+      "label": "359",
+      "dataset": "fixtures/icpc_50th_nanjing/",
+      "datasetHash": "6d65bcb09eb0acb7e0504e51896058c732b4861ef8a618d29888f047de3c4ccf",
+      "teams": 359,
+      "runs": 4075,
+      "mode": "3h",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "warmupRuns": 1,
+      "measuredRuns": 2,
+      "params": null,
+      "actions": {
+        "load": {
+          "runs": 2,
+          "median": 92.1,
+          "p95": 92.16,
+          "max": 92.16,
+          "min": 92.04,
+          "mean": 92.1,
+          "unit": "导航 → ready（ms/次）",
+          "samples": [
+            92.162,
+            92.038
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 7.57
+        },
+        "modeSwitch": {
+          "runs": 2,
+          "median": 42.55,
+          "p95": 50.79,
+          "max": 51.7,
+          "min": 33.4,
+          "mean": 42.55,
+          "unit": "完整→3h 切一轮（ms/次）",
+          "samples": [
+            51.7,
+            33.4
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 12.65
+        },
+        "search": {
+          "runs": 2,
+          "median": 12.95,
+          "p95": 15.27,
+          "max": 15.53,
+          "min": 10.38,
+          "mean": 12.95,
+          "unit": "每次输入→下一帧（ms/输入）",
+          "samples": [
+            15.525,
+            10.375
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 19.35
+        },
+        "scroll": {
+          "runs": 2,
+          "median": 1666.55,
+          "p95": 1666.59,
+          "max": 1666.6,
+          "min": 1666.5,
+          "mean": 1666.55,
+          "unit": "滚动 100 行 rAF 循环（ms/轮）",
+          "samples": [
+            1666.6,
+            1666.5
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 18.54,
+          "frameP50": null,
+          "frameP95": null,
+          "droppedFrames": 0,
+          "frameSamples": 0
+        },
+        "drawer": {
+          "runs": 2,
+          "median": 31.35,
+          "p95": 31.67,
+          "max": 31.7,
+          "min": 31,
+          "mean": 31.35,
+          "unit": "开→关抽屉（ms/轮）",
+          "samples": [
+            31,
+            31.7
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 21.64
+        }
+      }
+    },
+    "large": {
+      "label": "3000",
+      "dataset": "fixtures/_bench-3000/",
+      "datasetHash": "d6949f8bfb662517a33c5a8bf03db080bc6e2e3b478258d4e6d11c5a444c262e",
+      "teams": 3000,
+      "runs": 34004,
+      "mode": "3h",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "warmupRuns": 1,
+      "measuredRuns": 2,
+      "params": {
+        "seed": 20261218,
+        "source": "fixtures/icpc_50th_nanjing",
+        "targetTeams": 3000,
+        "copiedTeams": 2641,
+        "copyRule": "team i copies source team (i % 359) and all its runs",
+        "runIdStart": 900000,
+        "sourceRuns": 4075,
+        "syntheticRuns": 34004
+      },
+      "actions": {
+        "load": {
+          "runs": 2,
+          "median": 223.5,
+          "p95": 224.39,
+          "max": 224.48,
+          "min": 222.51,
+          "mean": 223.5,
+          "unit": "导航 → ready（ms/次）",
+          "samples": [
+            222.51,
+            224.484
+          ],
+          "longTaskCount": 2,
+          "longTaskMs": 125,
+          "longTaskMax": 71,
+          "longTaskRuns": 2,
+          "heapMB": 46.85
+        },
+        "modeSwitch": {
+          "runs": 2,
+          "median": 68.4,
+          "p95": 68.85,
+          "max": 68.9,
+          "min": 67.9,
+          "mean": 68.4,
+          "unit": "完整→3h 切一轮（ms/次）",
+          "samples": [
+            68.9,
+            67.9
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 84.9
+        },
+        "search": {
+          "runs": 2,
+          "median": 16.33,
+          "p95": 16.37,
+          "max": 16.38,
+          "min": 16.27,
+          "mean": 16.33,
+          "unit": "每次输入→下一帧（ms/输入）",
+          "samples": [
+            16.375,
+            16.275
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 126.18
+        },
+        "scroll": {
+          "runs": 2,
+          "median": 1666.55,
+          "p95": 1666.87,
+          "max": 1666.9,
+          "min": 1666.2,
+          "mean": 1666.55,
+          "unit": "滚动 100 行 rAF 循环（ms/轮）",
+          "samples": [
+            1666.9,
+            1666.2
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 71.78,
+          "frameP50": null,
+          "frameP95": null,
+          "droppedFrames": 0,
+          "frameSamples": 0
+        },
+        "drawer": {
+          "runs": 2,
+          "median": 32.25,
+          "p95": 32.66,
+          "max": 32.7,
+          "min": 31.8,
+          "mean": 32.25,
+          "unit": "开→关抽屉（ms/轮）",
+          "samples": [
+            32.7,
+            31.8
+          ],
+          "longTaskCount": 0,
+          "longTaskMs": 0,
+          "longTaskMax": 0,
+          "longTaskRuns": 0,
+          "heapMB": 108.42
+        }
+      }
+    }
+  }
+}

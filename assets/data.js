@@ -4,19 +4,20 @@
 (function (root) {
   'use strict';
 
-  var HOSTS = [
-    { name: 'board.xcpcio.com', base: 'https://board.xcpcio.com/data/' },
-    { name: 'xcpcio.github.io', base: 'https://xcpcio.github.io/board-data/data/' }
-  ];
-  var PROXY_HOSTS = ['board.xcpcio.com', 'xcpcio.github.io'];
+  var PRIMARY = 'https://board-data.xcpcio.com/data/';
+  var MIRROR = 'https://xcpcio.github.io/board-data/data/';
   var TIMEOUT = 15000;
 
   var serverInfo = { checked: false, available: false, version: '', build: '', features: [], qoj: false };
 
+  function fetchOptions(url, ctrl) {
+    return { signal: ctrl.signal, cache: url.startsWith('/api/proxy?') ? 'default' : 'no-cache', credentials: 'omit' };
+  }
+
   function fetchText(url, timeout) {
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, timeout || TIMEOUT);
-    return fetch(url, { signal: ctrl.signal, cache: 'no-cache', credentials: 'omit' })
+    return fetch(url, fetchOptions(url, ctrl))
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.text();
@@ -28,7 +29,7 @@
   function fetchJson(url, timeout, label) {
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, timeout || TIMEOUT);
-    return fetch(url, { signal: ctrl.signal, cache: 'no-cache', credentials: 'omit' })
+    return fetch(url, fetchOptions(url, ctrl))
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
@@ -44,44 +45,37 @@
     catch (e) { throw new Error(label + ' 不是合法 JSON（' + e.message + '）'); }
   }
 
-  function cleanPath(p) {
-    return String(p || '').trim().replace(/^\/+/, '').replace(/\/+$/, '').replace(/^data\//, '');
+  /* 新站的 /zh/board/、旧站分享链接和历史保存的数据地址都指向同一场比赛。 */
+  function boardPath(input) {
+    var raw = String(input || '').trim();
+    if (/^(?:(?:board|board-data|www)\.)?xcpcio\.com\/|^xcpcio\.github\.io\//i.test(raw)) raw = 'https://' + raw;
+    if (/^https?:\/\//i.test(raw)) {
+      var url;
+      try { url = new URL(raw); } catch (e) { return ''; }
+      if (!/^(?:(?:board|board-data|www)\.)?xcpcio\.com$|^xcpcio\.github\.io$/.test(url.hostname)) return '';
+      raw = /^#\//.test(url.hash) ? url.hash.slice(1) : url.pathname;
+    }
+    var path = raw.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '')
+      .replace(/^(?:(?:zh|en)\/)?board\//, '')
+      .replace(/^board-data\//, '').replace(/^data\//, '')
+      .replace(/\/(?:config|team|run|organizations)\.json$/i, '');
+    return /^[\w.-]+(?:\/[\w.-]+)+$/.test(path) && !/(^|\/)\.{1,2}(\/|$)/.test(path) ? path : '';
   }
 
   function candidateBases(input) {
     var u = String(input || '').trim();
     if (!u) return [];
-    if (!/^https?:\/\//i.test(u)) {
-      var p = cleanPath(u);
-      if (!p) return [];
-      return HOSTS.map(function (h) { return h.base + p + '/'; });
-    }
-    var base = u;
-    if (/\.json(\?|#|$)/i.test(base)) base = base.replace(/[^/]*$/, '');
-    if (!/\/$/.test(base)) base += '/';
-    var out = [base];
+    var p = boardPath(u);
+    if (p) return [PRIMARY + p + '/', MIRROR + p + '/'];
+    if (!/^https?:\/\//i.test(u)) return [];
     try {
-      var url = new URL(base);
-      var host = url.hostname.replace(/^www\./, '');
-      if (host === 'board.xcpcio.com' && !/\/data\//.test(url.pathname)) {
-        out.unshift(url.origin + '/data' + url.pathname);
-      }
-      if (host === 'xcpcio.github.io' && !/\/board-data\//.test(url.pathname)) {
-        out.unshift(url.origin + '/board-data' + url.pathname);
-      }
-    } catch (e) { /* ignore */ }
-    return out;
+      var url = new URL(u);
+      return [url.origin + url.pathname.replace(/[^/]+\.json$/i, '').replace(/\/*$/, '/')];
+    } catch (e) { return []; }
   }
 
   function proxyUrl(target) {
     return '/api/proxy?url=' + encodeURIComponent(target);
-  }
-
-  function canUseProxy(base) {
-    try {
-      var host = new URL(base).hostname.replace(/^www\./, '');
-      return PROXY_HOSTS.indexOf(host) >= 0;
-    } catch (e) { return false; }
   }
 
   function checkServer() {
@@ -112,75 +106,68 @@
     return Array.from(seen.values());
   }
 
-  async function loadBase(base, onStatus) {
-    onStatus && onStatus('读取 ' + base + 'config.json …');
-    var configText = await fetchText(base + 'config.json');
-    var config = parseJson(configText, 'config.json');
+  function attachOrganizations(teams, organizations) {
+    if (!teams || !Array.isArray(organizations)) return;
+    var names = new Map();
+    organizations.forEach(function (org) {
+      if (org && org.id != null && org.name) names.set(String(org.id), org.name);
+    });
+    Object.keys(teams).forEach(function (key) {
+      var team = teams[key];
+      if (!team || team.organization || team.organization_id == null) return;
+      var name = names.get(String(team.organization_id));
+      if (name) team.organization = name;
+    });
+  }
 
-    var teamRaw = null, runRaw = null;
-    onStatus && onStatus('读取题目队伍与提交记录 …');
-    var results = await Promise.allSettled([
-      fetchJson(base + 'team.json', undefined, 'team.json'),
-      fetchJson(base + 'run.json', undefined, 'run.json')
+  async function loadBase(base, viaProxy) {
+    function file(name) { return viaProxy ? proxyUrl(base + name) : base + name; }
+    // 先并行请求必需数据，配置声明了独立学校表时再读取。热身赛可以没有 team.json。
+    var parts = await Promise.all([
+      fetchText(file('config.json'), 7000).then(async function (raw) {
+        var config = parseJson(raw, 'config.json');
+        var organizations = config.organizations;
+        if (organizations && organizations.url === 'organizations.json') {
+          organizations = await fetchJson(file('organizations.json'), 3500, 'organizations.json').catch(function () { return null; });
+        }
+        return { config: config, organizations: organizations };
+      }),
+      fetchJson(file('team.json'), undefined, 'team.json').catch(function () { return null; }),
+      fetchJson(file('run.json'), undefined, 'run.json')
     ]);
-    if (results[0].status === 'fulfilled') teamRaw = results[0].value;
-    if (results[1].status === 'fulfilled') runRaw = results[1].value;
-    if (!runRaw) {
-      throw new Error('run.json 读取失败：' + (results[1].reason && results[1].reason.message || '未知错误'));
-    }
-    if (Array.isArray(runRaw) === false && runRaw && typeof runRaw === 'object') {
-      runRaw = Object.keys(runRaw).map(function (k) { return runRaw[k]; });
-    }
-    var warned = false;
-    if (!teamRaw) {
-      teamRaw = synthesizeTeams(runRaw);
-      warned = true;
-    }
-    return { config: config, teams: teamRaw, runs: runRaw, source: base, warned: warned };
+    var runRaw = parts[2], teamRaw = parts[1];
+    if (!runRaw || typeof runRaw !== 'object') throw new Error('未找到提交记录');
+    if (!Array.isArray(runRaw)) runRaw = Object.values(runRaw);
+    attachOrganizations(teamRaw, parts[0].organizations);
+    return { config: parts[0].config, teams: teamRaw || synthesizeTeams(runRaw), runs: runRaw,
+      source: base, warned: !teamRaw, viaProxy: viaProxy };
   }
 
   async function loadOnline(input, onStatus) {
     var bases = candidateBases(input);
     if (!bases.length) throw new Error('请填写榜单链接或路径');
-
-    var errors = [];
-    for (var i = 0; i < bases.length; i++) {
-      var base = bases[i];
+    onStatus && onStatus('正在加载榜单和提交记录…');
+    // board-data 目前只允许官网跨域读取。启动器直接用本地服务取数据，避免先等浏览器报错。
+    var official = bases[0].startsWith(PRIMARY);
+    var proxy = official && (await checkServer()).available;
+    var error;
+    var routes = bases.map(function (base) {
+      return { base: base, proxy: proxy && base.startsWith(PRIMARY) };
+    });
+    if (proxy && bases.length === 2) routes.push({ base: bases[1], proxy: true });
+    for (var i = 0; i < routes.length; i++) {
+      var route = routes[i];
+      if (i) onStatus && onStatus('正在从备用站点加载榜单…');
       try {
-        return await loadBase(base, onStatus);
+        var payload = await loadBase(route.base, route.proxy);
+        payload.input = boardPath(input) || route.base;
+        return payload;
       } catch (e) {
-        errors.push(base.replace(/^https?:\/\//, '') + ' → ' + (e && e.message || e));
+        if (!error) error = e;
+        if (route.base.startsWith(MIRROR) && /HTTP 404/.test(e.message)) break;
       }
     }
-
-    // 直连失败：如果本地启动器在，用代理再试一次（代理能绕过部分网络限制）
-    var info = await checkServer();
-    if (info.available) {
-      for (var j = 0; j < bases.length; j++) {
-        var b = bases[j];
-        if (!canUseProxy(b)) continue;
-        try {
-          onStatus && onStatus('直连失败，改用本地服务重试 …');
-          var cfgText = await fetchText(proxyUrl(b + 'config.json'));
-          var cfg = parseJson(cfgText, 'config.json');
-          var pair = await Promise.allSettled([
-            fetchJson(proxyUrl(b + 'team.json'), undefined, 'team.json'),
-            fetchJson(proxyUrl(b + 'run.json'), undefined, 'run.json')
-          ]);
-          var runRaw = pair[1].status === 'fulfilled' ? pair[1].value : null;
-          var teamRaw = pair[0].status === 'fulfilled' ? pair[0].value : null;
-          if (!runRaw) throw new Error('run.json 代理读取失败');
-          if (!teamRaw) teamRaw = synthesizeTeams(runRaw);
-          return { config: cfg, teams: teamRaw, runs: runRaw, source: b, viaProxy: true };
-        } catch (e2) {
-          errors.push('代理 ' + b + ' → ' + (e2 && e2.message || e2));
-        }
-      }
-    }
-
-    var msg = '加载失败：\n' + errors.map(function (s) { return '· ' + s; }).join('\n');
-    if (!info.available) msg += '\n提示：用 VPBoardBetter.exe 打开后可以走本地服务重试。';
-    throw new Error(msg);
+    throw error;
   }
 
   /* ---------------- 本地文件 ---------------- */
@@ -218,6 +205,7 @@
       var f = files[i];
       var text = await readFileText(f);
       var json = parseJson(text, f.name);
+      if (/^organizations\.json$/i.test(f.name)) { slot.organizations = json; continue; }
       var kind = classifyJson(json);
       if (kind === 'config') { slot.config = json; slot.names.config = f.name; }
       else if (kind === 'teams') { slot.teams = json; slot.names.teams = f.name; }
@@ -227,6 +215,7 @@
     if (!slot.config) missing.push('config.json');
     if (!slot.runs) missing.push('run.json');
     if (missing.length) throw new Error('缺少文件：' + missing.join('、'));
+    attachOrganizations(slot.teams, slot.organizations || slot.config.organizations);
     if (!slot.teams) slot.teams = synthesizeTeams(slot.runs);
     if (!Array.isArray(slot.runs) && slot.runs && typeof slot.runs === 'object') {
       slot.runs = Object.keys(slot.runs).map(function (k) { return slot.runs[k]; });
@@ -273,6 +262,7 @@
     loadDemo: loadDemo,
     checkServer: checkServer,
     candidateBases: candidateBases,
+    boardPath: boardPath,
     serverInfo: serverInfo,
     getRecent: getRecent,
     pushRecent: pushRecent,
